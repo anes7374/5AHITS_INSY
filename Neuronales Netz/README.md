@@ -5,7 +5,7 @@ Backpropagation, selbst implementiert in Python, exportiert in drei Formate, nac
 C und TensorFlow, und als interaktive Visualisierung im Browser.
 
 **Online ansehen (GitHub Pages):**
-[Startseite](https://anes7374.github.io/5AHITS_INSY/) · [Interaktive Visualisierung](https://anes7374.github.io/5AHITS_INSY/visualisierung/) · [Dokumentation](https://anes7374.github.io/5AHITS_INSY/dokumentation/dokumentation.html) · [Dokumentation als PDF](https://anes7374.github.io/5AHITS_INSY/dokumentation/dokumentation.pdf)
+[Startseite](https://anes7374.github.io/5AHITS_INSY/) · [Interaktive Visualisierung](https://anes7374.github.io/5AHITS_INSY/Neuronales%20Netz/visualisierung/) · [Dokumentation](https://anes7374.github.io/5AHITS_INSY/Neuronales%20Netz/dokumentation/dokumentation.html) · [Dokumentation als PDF](https://anes7374.github.io/5AHITS_INSY/Neuronales%20Netz/dokumentation/dokumentation.pdf)
 
 | Dokument | Inhalt |
 |---|---|
@@ -136,9 +136,11 @@ experimente/            Phase 8: parallel.py (viele Netze gleichzeitig), Studien
 ergebnisse/             JSON und PNG aus TensorFlow-Vergleich und Experimenten
 tests/                  pytest: Kern, Persistenz, Trainer-Optionen, C, Softmax
 dokumentation/          Quarto-Dokumentation: dokumentation.qmd -> .html und .pdf, Screenshots, Abbildungen
-index.html, .nojekyll   Startseite für GitHub Pages (verlinkt Visualisierung und Dokumentation)
 archiv/                 Ausgangsstand, unverändert
 ```
+
+Die Git-Wurzel liegt eine Ebene höher (`INSY/`, Repo `5AHITS_INSY`): Dort liegen die
+Pages-Startseite `index.html`, `.nojekyll` und das zweite Projekt `Radon/` (siehe E-41 in `CLAUDE.md`).
 
 ---
 

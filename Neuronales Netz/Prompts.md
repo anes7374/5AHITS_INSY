@@ -237,3 +237,11 @@ vorher auf private Daten geprüft. E-38.
 **Ergebnis:** Eine Pages-Seite mit Startseite `index.html` und zwei Unterseiten, `.nojekyll`, Links in
 der README. Adresse: https://anes7374.github.io/5AHITS_INSY/ E-40.
 
+---
+
+## P-18 · 17.11.2026 · Repo für das zweite Projekt umbauen
+
+**Prompt (gekürzt, aus dem Radon-Projekt, dort P-01):** Das neue Radon-Projekt soll ins bestehende Repo.
+
+**Ergebnis:** Git-Wurzel nach `INSY/` verschoben, dieses Projekt liegt jetzt im Unterordner
+`Neuronales Netz/`. Startseite verlinkt beide Projekte, README-Links angepasst. E-41.

@@ -1,19 +1,11 @@
-# Python-Zwischendateien
+# Git-Wurzel des Repos 5AHITS_INSY: enthaelt die Projekte "Neuronales Netz/" und "Radon/".
+# Projektspezifische Regeln stehen in der .gitignore des jeweiligen Projektordners.
+
+# Lokale Einstellungen von Claude Code / Editor -- nicht Teil der Abgabe
+.claude/
+.vscode/
+
+# Python-Zwischendateien (in allen Projekten)
 __pycache__/
 *.pyc
 .pytest_cache/
-
-# venv für TensorFlow (Part 3), ~1,6 GB -- wird nach README neu angelegt:
-#   py -3.12 -m venv .venv-tf  &&  .venv-tf\Scripts\python -m pip install tensorflow
-.venv-tf/
-
-# C-Programme aus Part 4/5 -- mit mingw32-make neu bauen
-*.exe
-*.o
-
-# Quarto-Zwischendateien (die fertige dokumentation.html/.pdf sind im Repo)
-dokumentation/.quarto/
-dokumentation/*_files/
-
-# Angabe der Lehrkraft -- wird nicht veröffentlicht
-4AHITS_NN_from_scratch.pdf

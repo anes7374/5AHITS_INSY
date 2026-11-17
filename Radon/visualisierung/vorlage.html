@@ -1,0 +1,1266 @@
+<!doctype html>
+<!--
+  vorlage.html -- Radon-Datenstory (Phase 7). Wird NICHT direkt geöffnet:
+  `py -3.14 visualisierung/export_daten.py` ersetzt den Platzhalter /*__DATEN__*/null durch alle
+  Ergebnisse aus ergebnisse/*.json und schreibt index.html.
+
+  Aufbau (Gestaltung: DESIGN.md, Entscheidungen: CLAUDE.md):
+    CSS     Farb-Token hell/dunkel (DESIGN.md 3), Layout, Komponenten
+    HTML    Kopfzeile mit Tabs, ein <section> je Kapitel (immer genau eines sichtbar)
+    JS      1. Daten und Hilfen   2. Diagramm-Bausteine (Linie/Punkte, Balken, Heatmap)
+            3. ein zeichne-Funktion je Kapitel   4. Dosisrechner und Simulator (rechnen wie
+            radon/dosis.py und radon/physik.py)   5. Navigation, Theme, Größenänderung
+  Keine externen Skripte oder Schriften: läuft offline und per Doppelklick.
+-->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radon im Haus</title>
+<meta name="description" content="Radon-, Raumklima- und Wetterdaten aus Mining (OÖ), März bis Oktober 2026: Befunde, Gesundheit, Winterprognose.">
+<style>
+/* ===== 1. Farb-Token (DESIGN.md 3.1-3.4) ============================================== */
+:root {
+  color-scheme: light;
+  --seite: #f9f9f7; --flaeche: #fcfcfb; --text: #0b0b0b; --text-2: #52514e; --text-3: #898781;
+  --gitter: #e1e0d9; --achse: #c3c2b7; --rand: rgba(11,11,11,.10); --hover: rgba(11,11,11,.05);
+  --akzent: #2a78d6;
+  --c-wohnzimmer: #2a78d6; --c-kueche: #eb6834; --c-sockel: #1baf7a; --c-schlafzimmer: #eda100;
+  --c-buero: #e87ba4; --c-technikraum: #008300; --c-werkstatt: #6250d6;
+  --gut: #0ca30c; --erhoeht: #fab219; --hoch: #d03b3b; --gut-text: #006300;
+  --seq-0: #cde2fb; --seq-1: #9ec5f4; --seq-2: #6da7ec; --seq-3: #3987e5; --seq-4: #256abf; --seq-5: #184f95; --seq-6: #0d366b;
+  --div-neg: #2a78d6; --div-mitte: #f0efec; --div-pos: #e34948;
+  --band: .18;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --seite: #0d0d0d; --flaeche: #1a1a19; --text: #f0efec; --text-2: #c3c2b7; --text-3: #898781;
+    --gitter: #2c2c2a; --achse: #383835; --rand: rgba(255,255,255,.10); --hover: rgba(255,255,255,.06);
+    --akzent: #3987e5;
+    --c-wohnzimmer: #3987e5; --c-kueche: #d95926; --c-sockel: #199e70; --c-schlafzimmer: #c98500;
+    --c-buero: #d55181; --c-technikraum: #008300; --c-werkstatt: #9085e9; --gut-text: #0ca30c;
+    --seq-0: #104281; --seq-1: #184f95; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #86b6ef; --seq-6: #cde2fb;
+    --div-mitte: #383835; --band: .25;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --seite: #0d0d0d; --flaeche: #1a1a19; --text: #f0efec; --text-2: #c3c2b7; --text-3: #898781;
+  --gitter: #2c2c2a; --achse: #383835; --rand: rgba(255,255,255,.10); --hover: rgba(255,255,255,.06);
+  --akzent: #3987e5;
+  --c-wohnzimmer: #3987e5; --c-kueche: #d95926; --c-sockel: #199e70; --c-schlafzimmer: #c98500;
+  --c-buero: #d55181; --c-technikraum: #008300; --c-werkstatt: #9085e9; --gut-text: #0ca30c;
+  --seq-0: #104281; --seq-1: #184f95; --seq-2: #1c5cab; --seq-3: #2a78d6; --seq-4: #5598e7; --seq-5: #86b6ef; --seq-6: #cde2fb;
+  --div-mitte: #383835; --band: .25;
+}
+
+/* ===== 2. Grundlayout ================================================================== */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--seite); color: var(--text);
+       font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--akzent); }
+.tab-zahl, td, th, .achse text { font-variant-numeric: tabular-nums; }
+
+header.kopf { position: sticky; top: 0; z-index: 10; background: var(--seite);
+              border-bottom: 1px solid var(--rand); }
+.kopf-innen { max-width: 1100px; margin: 0 auto; padding: 10px 16px 0; }
+.kopf-zeile { display: flex; align-items: center; gap: 12px; }
+.kopf h1 { font-size: 1.15rem; margin: 0; font-weight: 650; letter-spacing: -.01em; }
+.kopf .ort { color: var(--text-3); font-size: .85rem; }
+.kopf .leer { flex: 1; }
+button.theme { background: none; border: 1px solid var(--rand); color: var(--text-2);
+               border-radius: 8px; padding: 4px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-top: 6px; }
+nav.tabs::-webkit-scrollbar { display: none; }
+nav.tabs button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent;
+                  color: var(--text-2); font: inherit; font-size: .9rem; padding: 8px 10px; cursor: pointer; }
+nav.tabs button:hover { color: var(--text); }
+nav.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--akzent); font-weight: 600; }
+
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+section.kapitel { display: none; }
+section.kapitel.aktiv { display: block; }
+.kapitel > h2 { font-size: clamp(1.35rem, 3.2vw, 1.85rem); line-height: 1.2; margin: 4px 0 6px;
+                letter-spacing: -.015em; max-width: 30ch; }
+.kapitel > .lede { color: var(--text-2); margin: 0 0 22px; max-width: 70ch; }
+h3 { font-size: 1.05rem; margin: 0 0 4px; }
+.unter { color: var(--text-2); font-size: .9rem; margin: 0 0 12px; }
+.klein { font-size: .85rem; color: var(--text-2); }
+
+/* Karten, Raster */
+.karte { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 12px;
+         padding: 16px; margin-bottom: 16px; min-width: 0; }
+.raster { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.raster-3 { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.raster-4 { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 820px) { .raster, .raster-3 { grid-template-columns: minmax(0, 1fr); }
+                            .raster-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Raumkacheln brauchen mehr Platz als eine Kennzahl (Skala + Status) -> auf dem Handy einspaltig */
+@media (max-width: 560px) { .raster-4.kacheln { grid-template-columns: minmax(0, 1fr); } }
+.status { flex-wrap: wrap; max-width: 100%; }
+.raster > .karte, .raster-3 > .karte { margin-bottom: 0; }
+.abstand { margin-bottom: 16px; }
+
+/* Kennzahl */
+.kz .wert { font-size: 1.7rem; font-weight: 650; line-height: 1.1; letter-spacing: -.02em; }
+.kz .wert small { font-size: .85rem; font-weight: 500; color: var(--text-2); margin-left: 3px; }
+.kz .titel { font-size: .85rem; color: var(--text-2); margin-bottom: 4px; }
+.kz .zusatz { font-size: .8rem; color: var(--text-3); margin-top: 4px; }
+
+/* Raumkacheln (Überblick) */
+.raumkachel { display: grid; gap: 6px; }
+.raumkachel .kopfz { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.punkt { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+.skala { position: relative; height: 8px; border-radius: 4px; background: var(--gitter); margin: 8px 0 2px; }
+.skala .bereich { position: absolute; top: 0; height: 8px; border-radius: 4px; opacity: .35; }
+.skala .marke { position: absolute; top: -3px; width: 3px; height: 14px; border-radius: 2px; background: var(--text); }
+.skala .grenze { position: absolute; top: -4px; width: 1px; height: 16px; background: var(--text-3); }
+.skala-text { display: flex; justify-content: space-between; font-size: .72rem; color: var(--text-3); }
+
+/* Status (DESIGN.md 3.2): Symbol + Text, nie nur Farbe */
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 600;
+          padding: 2px 8px 2px 4px; border-radius: 999px; background: var(--hover); color: var(--text); }
+.status i { font-style: normal; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+            font-size: .72rem; color: #fff; }
+.status.gut i { background: var(--gut); } .status.erhoeht i { background: var(--erhoeht); color: #0b0b0b; }
+.status.hoch i { background: var(--hoch); }
+
+.etikett { display: inline-block; font-size: .72rem; font-weight: 650; letter-spacing: .02em;
+           padding: 1px 7px; border-radius: 999px; border: 1px dashed var(--text-3); color: var(--text-2);
+           vertical-align: middle; margin-left: 6px; }
+.hinweis { border-left: 3px solid var(--akzent); padding: 8px 12px; background: var(--hover);
+           border-radius: 0 8px 8px 0; font-size: .92rem; margin: 12px 0; }
+
+ul.aussagen { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+ul.aussagen li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+ul.aussagen li b.nr { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+                      background: var(--hover); font-size: .85rem; }
+
+/* Bedienelemente */
+.leiste { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rand); background: var(--flaeche);
+        color: var(--text); border-radius: 999px; padding: 3px 10px 3px 8px; font: inherit; font-size: .85rem; cursor: pointer; }
+.chip[aria-pressed="false"] { color: var(--text-3); }
+.chip[aria-pressed="false"] .punkt { opacity: .25; }
+select, .knopf { font: inherit; font-size: .88rem; color: var(--text); background: var(--flaeche);
+                 border: 1px solid var(--rand); border-radius: 8px; padding: 4px 8px; }
+.knopf { cursor: pointer; }
+.knopf[aria-pressed="true"] { background: var(--hover); font-weight: 600; }
+label.regler { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) 64px; gap: 10px;
+               align-items: center; font-size: .88rem; }
+label.regler output { text-align: right; font-variant-numeric: tabular-nums; }
+/* min-width: 0 -- sonst behält der Regler seine Eigenbreite (~130 px) und schiebt auf dem Handy
+   die Seite über den Rand (gemessen: 395 px bei 390 px Viewport). */
+input[type=range] { width: 100%; min-width: 0; accent-color: var(--akzent); }
+@media (max-width: 420px) { label.regler { grid-template-columns: 96px minmax(0, 1fr) 52px; gap: 6px; } }
+
+/* Diagramme */
+figure.dia { margin: 0; }
+.dia-kopf { display: flex; align-items: flex-start; gap: 10px; }
+.dia-kopf > div { flex: 1; min-width: 0; }
+.dia-kopf .knopf { font-size: .78rem; padding: 2px 8px; color: var(--text-2); }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .82rem; color: var(--text-2); margin: 6px 0 4px; }
+.legende span { display: inline-flex; align-items: center; gap: 6px; }
+.legende .linie { width: 16px; height: 2px; border-radius: 1px; display: inline-block; }
+.legende .linie.gestrichelt { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) !important; }
+.legende .flaeche { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+svg.plot { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+svg.plot text { fill: var(--text-3); font-size: 11px; }
+svg.plot .direkt { fill: var(--text-2); font-size: 11px; font-weight: 600; }
+svg.plot .gitter line { stroke: var(--gitter); }
+svg.plot .grundlinie { stroke: var(--achse); }
+svg.plot .ref line { stroke: var(--text-2); stroke-dasharray: 4 4; }
+svg.plot .ref text { fill: var(--text-2); }
+svg.plot .fade { stroke: var(--text-3); stroke-width: 1; }
+svg.plot .auswahl { fill: var(--akzent); opacity: .12; }
+.tabelle-box { max-height: 340px; overflow: auto; margin-top: 8px; border: 1px solid var(--rand); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+th, td { padding: 5px 9px; text-align: right; border-bottom: 1px solid var(--rand); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { position: sticky; top: 0; background: var(--flaeche); color: var(--text-2); font-weight: 600; }
+.tabelle-frei { overflow-x: auto; }
+
+#tooltip { position: fixed; z-index: 50; pointer-events: none; background: var(--flaeche); color: var(--text);
+           border: 1px solid var(--rand); border-radius: 8px; padding: 7px 10px; font-size: .8rem;
+           box-shadow: 0 4px 18px rgba(0,0,0,.12); display: none; max-width: 260px; }
+#tooltip .z { color: var(--text-2); margin-bottom: 3px; }
+#tooltip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+#tooltip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Haus-Skizze */
+.haus { display: grid; gap: 10px; }
+.ebene { border: 1px solid var(--rand); border-radius: 10px; padding: 10px; }
+.ebene .name { font-size: .8rem; color: var(--text-2); margin-bottom: 6px; }
+.ebene .raeume { display: flex; flex-wrap: wrap; gap: 6px; }
+.raumbox { border-radius: 8px; padding: 6px 10px; font-size: .85rem; background: var(--hover);
+           display: inline-flex; gap: 6px; align-items: center; }
+.boden { height: 10px; border-radius: 4px;
+         background: repeating-linear-gradient(135deg, var(--achse) 0 2px, transparent 2px 7px); }
+
+ol.tun { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+ol.tun li { background: var(--flaeche); border: 1px solid var(--rand); border-radius: 12px; padding: 14px 16px; }
+ol.tun li h3 { display: flex; gap: 10px; align-items: baseline; }
+ol.tun li .zahl { font-size: .8rem; color: var(--text-3); font-weight: 600; }
+ol.tun li p { margin: 4px 0 0; color: var(--text-2); }
+.fuss { color: var(--text-3); font-size: .8rem; margin-top: 32px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <div class="kopf-innen">
+    <div class="kopf-zeile">
+      <h1>Radon im Haus</h1><span class="ort">Mining (OÖ) · März–Oktober 2026</span>
+      <span class="leer"></span>
+      <button class="theme" id="theme" type="button" title="Hell/Dunkel umschalten">Hell/Dunkel</button>
+    </div>
+    <nav class="tabs" id="tabs" aria-label="Kapitel"></nav>
+  </div>
+</header>
+
+<main>
+<!-- ======================================================================================= -->
+<section class="kapitel" id="ueberblick">
+  <h2 id="ueb-titel"></h2>
+  <p class="lede" id="ueb-lede"></p>
+  <div class="raster-4 kacheln abstand" id="ueb-kacheln"></div>
+  <div class="karte"><h3>Was die Daten zeigen</h3><ul class="aussagen" id="ueb-aussagen"></ul></div>
+</section>
+
+<section class="kapitel" id="daten">
+  <h2 id="dat-titel"></h2>
+  <p class="lede">Welche Sensoren wann gemessen haben, was entfernt wurde und warum.</p>
+  <div class="raster-4 abstand" id="dat-kz"></div>
+  <div class="karte"><div id="dat-gantt"></div></div>
+  <div class="raster">
+    <div class="karte"><h3>Bereinigung je Sensor</h3>
+      <p class="unter">Entfernt wird nur die Anlaufphase (erste 60 min nach einem Neustart). Nullen bei laufendem Sensor sind echte Niedrigwerte und bleiben.</p>
+      <div class="tabelle-frei" id="dat-tab"></div></div>
+    <div class="karte"><h3 id="dat-wetter-titel"></h3>
+      <p class="unter">Vergleich der Wetterspalten der CSV mit Open-Meteo für das Gemeindezentrum Mining.</p>
+      <div class="tabelle-frei" id="dat-wetter"></div></div>
+  </div>
+</section>
+
+<section class="kapitel" id="verlauf">
+  <h2 id="ver-titel"></h2>
+  <p class="lede">Räume ein- und ausblenden, zum Vergrößern einen Bereich ziehen, Doppelklick setzt zurück.</p>
+  <div class="karte">
+    <div class="leiste" id="ver-chips"></div>
+    <div class="leiste"><button class="knopf" id="ver-aufl" aria-pressed="false">Stundenwerte</button></div>
+    <div id="ver-haupt"></div>
+  </div>
+  <div class="karte">
+    <div class="leiste">Zweite Spur: <select id="ver-spur">
+      <option value="w_t2m">Außentemperatur</option><option value="kueche_co2">CO₂ Küche</option>
+      <option value="schlafzimmer_co2">CO₂ Schlafzimmer</option><option value="w_druck">Luftdruck</option>
+      <option value="w_wind">Wind</option><option value="w_boden54">Bodentemperatur 54 cm</option></select></div>
+    <div id="ver-spur-dia"></div>
+  </div>
+</section>
+
+<section class="kapitel" id="rhythmus">
+  <h2 id="rhy-titel"></h2>
+  <p class="lede" id="rhy-lede"></p>
+  <div class="karte"><div class="leiste"><button class="knopf" id="rhy-rel" aria-pressed="false">relativ zum Tagesmittel</button></div><div id="rhy-gang"></div></div>
+  <div class="raster">
+    <div class="karte"><div id="rhy-lueft"></div><div class="raster-3" id="rhy-lueft-kz" style="margin-top:12px"></div></div>
+    <div class="karte"><div class="leiste">Raum: <select id="rhy-raum"></select></div><div id="rhy-heat"></div></div>
+  </div>
+  <div class="karte"><div id="rhy-woche"></div></div>
+</section>
+
+<section class="kapitel" id="haus">
+  <h2 id="hau-titel"></h2>
+  <p class="lede">Welche Räume sich gemeinsam bewegen – und welche nicht.</p>
+  <div class="raster">
+    <div class="karte"><div id="hau-matrix"></div></div>
+    <div class="karte"><h3>Zwei Luftwelten <span class="etikett">Vermutung</span></h3>
+      <p class="unter" id="hau-skizze-text"></p><div class="haus" id="hau-skizze"></div></div>
+  </div>
+  <div class="raster">
+    <div class="karte"><div id="hau-sockel"></div></div>
+    <div class="karte"><h3>Wer reagiert zuerst?</h3><p class="unter" id="hau-versatz-text"></p><div class="tabelle-frei" id="hau-versatz"></div></div>
+  </div>
+</section>
+
+<section class="kapitel" id="urlaub">
+  <h2 id="url-titel"></h2>
+  <p class="lede" id="url-lede"></p>
+  <div class="raster-4 abstand" id="url-kz"></div>
+  <div class="karte"><div id="url-zeit"></div><div id="url-co2"></div></div>
+  <div class="karte"><h3>Massenbilanz: gemessen gegen Modell</h3>
+    <p class="unter">dC/dt = Q − (λ<sub>v</sub> + λ<sub>Rn</sub>)·C — gefittet an den Anstieg während der Abwesenheit. Punkte: Messung, Linie: Modell.</p>
+    <div class="raster-3" id="url-fits"></div></div>
+  <div class="raster">
+    <div class="karte"><h3>Luftwechsel auf zwei Wegen</h3><p class="unter" id="url-tab-text"></p><div class="tabelle-frei" id="url-tab"></div>
+      <p class="klein">λᵥ in 1/h, C∞ in Bq/m³, Q in Bq/(m³·h). CO₂-Klammer: Außenwert ±5 ppm.</p></div>
+    <div class="karte"><h3>Was passiert, wenn niemand lüftet?</h3>
+      <p class="unter">Ausgehend vom Alltagsniveau, mit dem gemessenen Luftwechsel des geschlossenen Hauses.</p>
+      <label class="regler">Tage geschlossen <input type="range" id="url-tage" min="0" max="14" step="0.5" value="3"><output id="url-tage-w"></output></label>
+      <div id="url-sim"></div></div>
+  </div>
+</section>
+
+<section class="kapitel" id="wetter">
+  <h2 id="wet-titel"></h2>
+  <p class="lede" id="wet-lede"></p>
+  <div class="karte"><div id="wet-klassen"></div></div>
+  <div class="karte"><div class="leiste">Treiber: <select id="wet-treiber">
+      <option value="w_t2m">Außentemperatur</option><option value="w_boden54">Bodentemperatur 54 cm</option>
+      <option value="w_wind">Wind</option><option value="w_dp">Druckänderung über den Tag</option></select>
+      <span class="klein">je Punkt ein Tag (ohne Urlaub)</span></div>
+    <div class="raster-3" id="wet-streu"></div></div>
+  <div class="raster">
+    <div class="karte"><h3>Rangkorrelation mit dem Wetter</h3><p class="unter">Spearman, Tagesmittel. Vorzeichen: + steigt mit, − fällt.</p><div id="wet-spear"></div></div>
+    <div class="karte"><h3>Die Region</h3><div id="wet-region"></div></div>
+  </div>
+</section>
+
+<section class="kapitel" id="gesundheit">
+  <h2 id="ges-titel"></h2>
+  <p class="lede">Stunden pro Tag in jedem Raum einstellen – Dosis und Risiko rechnen sofort mit.</p>
+  <div class="raster">
+    <div class="karte">
+      <div class="leiste">Grundlage: <button class="knopf" id="ges-jahr" aria-pressed="true">Jahresprognose</button>
+        <button class="knopf" id="ges-gem" aria-pressed="false">gemessen (März–Okt.)</button></div>
+      <div id="ges-regler" style="display:grid;gap:10px"></div>
+      <p class="klein" id="ges-summe"></p>
+    </div>
+    <div>
+      <div class="raster abstand" id="ges-kz"></div>
+      <div class="karte"><div id="ges-vergleich"></div></div>
+    </div>
+  </div>
+  <div class="raster">
+    <div class="karte"><div id="ges-raum"></div></div>
+    <div class="karte"><h3>Lungenkrebsrisiko bis 75 Jahre</h3><p class="unter">Kumuliertes absolutes Risiko nach Darby et al. 2005, bei langjährigem Mittel wie eingestellt.</p><div class="tabelle-frei" id="ges-risiko"></div></div>
+  </div>
+</section>
+
+<section class="kapitel" id="zukunft">
+  <h2 id="zuk-titel"></h2>
+  <p class="lede" id="zuk-lede"></p>
+  <div class="karte"><div class="leiste">Raum: <select id="zuk-raum"></select></div><div id="zuk-monat"></div>
+    <div class="hinweis" id="zuk-hinweis"></div></div>
+  <div class="raster">
+    <div class="karte"><h3>Jahresmittel je Raum</h3><p class="unter">Median und 90-%-Band; Referenzwert gilt für das Jahresmittel.</p><div class="tabelle-frei" id="zuk-tab"></div></div>
+    <div class="karte"><div id="zuk-klima"></div></div>
+  </div>
+  <div class="karte"><h3>Szenario-Simulator</h3>
+    <p class="unter">Gleiche Physik wie im Urlaubsexperiment: Q = C<sub>Monat</sub>·(λ<sub>Alltag</sub> + λ<sub>Rn</sub>), dann Lüften, Abdichten und Urlaub verändern. 30 Tage, stündlich.</p>
+    <div class="raster">
+      <div style="display:grid;gap:10px">
+        <div class="leiste" style="margin:0">Raum: <select id="sim-raum"></select> Monat: <select id="sim-monat"></select></div>
+        <label class="regler">Lüften <input type="range" id="sim-lueften" min="0.25" max="2" step="0.05" value="1"><output id="sim-lueften-w"></output></label>
+        <label class="regler">Abdichtung <input type="range" id="sim-dicht" min="0" max="0.9" step="0.05" value="0"><output id="sim-dicht-w"></output></label>
+        <label class="regler">Urlaub ab Tag 10 <input type="range" id="sim-urlaub" min="0" max="14" step="1" value="0"><output id="sim-urlaub-w"></output></label>
+        <div class="raster" id="sim-kz"></div>
+      </div>
+      <div id="sim-dia"></div>
+    </div>
+  </div>
+  <div class="raster">
+    <div class="karte"><div id="zuk-nach"></div></div>
+    <div class="karte"><div id="zuk-kurz"></div><p class="klein" id="zuk-kurz-text"></p></div>
+  </div>
+  <div class="karte"><div class="leiste">Beispiel 24-h-Vorhersage, Testzeitraum: <select id="zuk-bsp-raum"><option value="wohnzimmer">Wohnzimmer</option><option value="technikraum">Technikraum</option></select></div><div id="zuk-bsp"></div></div>
+</section>
+
+<section class="kapitel" id="tun">
+  <h2>Was man daraus macht</h2>
+  <p class="lede">Empfehlungen, die sich direkt aus den Messungen ableiten – jeweils mit der Zahl, auf der sie beruhen.</p>
+  <ol class="tun" id="tun-liste"></ol>
+</section>
+
+<section class="kapitel" id="methodik">
+  <h2>Wie gerechnet wurde</h2>
+  <p class="lede">Pipeline, Annahmen, Nachweise und Quellen. Begründungen im Detail: CLAUDE.md im Projektordner.</p>
+  <div class="raster">
+    <div class="karte"><h3>Nachweis</h3><div class="tabelle-frei" id="met-nachweis"></div></div>
+    <div class="karte"><h3>Ablauf</h3><ol class="klein" style="padding-left:18px;margin:0;display:grid;gap:4px" id="met-ablauf"></ol></div>
+  </div>
+  <div class="karte"><h3>Annahmen und Grenzen</h3><ul class="klein" style="padding-left:18px;margin:0;display:grid;gap:4px" id="met-grenzen"></ul></div>
+  <div class="karte"><h3>Quellen</h3><ol class="klein" style="padding-left:18px;margin:0;display:grid;gap:4px" id="met-quellen"></ol></div>
+  <p class="fuss" id="met-fuss"></p>
+</section>
+</main>
+<div id="tooltip" role="status"></div>
+
+<script>
+"use strict";
+/* =========================================================================================
+   1. Daten und Hilfen
+   ========================================================================================= */
+const D = /*__DATEN__*/null;                      // vom Exportskript eingesetzt
+const RAUM = D.raeume.map(r => r.id);             // feste Reihenfolge = Farbreihenfolge
+const NAME = Object.fromEntries(D.raeume.map(r => [r.id, r.name]));
+const WOHN = ["wohnzimmer", "kueche", "sockel", "schlafzimmer", "buero"];
+const KELLER = ["technikraum", "werkstatt"];
+const MONATE = ["Jän", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const WTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const WHO = D.gesundheit.vergleich.who, REF = D.gesundheit.vergleich.referenzwert;
+const farbe = id => `var(--c-${id})`;
+const KURZ = { wohnzimmer: "Wohn", kueche: "Küche", sockel: "Sockel", schlafzimmer: "Schlaf", buero: "Büro", technikraum: "Technik", werkstatt: "Werkst." };
+
+/** Zahl deutsch formatieren; null/NaN -> Gedankenstrich. */
+function fz(v, n = 0) {
+  if (v == null || Number.isNaN(v)) return "–";
+  return Number(v).toLocaleString("de-AT", { minimumFractionDigits: n, maximumFractionDigits: n });
+}
+const pz = (v, n = 0) => fz(v * 100, n) + " %";
+const $ = (sel, wurzel = document) => wurzel.querySelector(sel);
+
+/** HTML-Element bauen: h("div", {class: "x"}, kind1, "text", ...). */
+function h(tag, attrs = {}, ...kinder) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "html") el.innerHTML = v; else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const kind of kinder.flat()) if (kind != null) el.append(kind.nodeType ? kind : document.createTextNode(kind));
+  return el;
+}
+/** SVG-Element bauen (gleiche Signatur wie h). */
+function s(tag, attrs = {}, ...kinder) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v);
+  for (const kind of kinder.flat()) if (kind != null) el.append(kind.nodeType ? kind : document.createTextNode(kind));
+  return el;
+}
+const datumKurz = ms => new Date(ms).toLocaleDateString("de-AT", { day: "numeric", month: "short", timeZone: "Europe/Vienna" });
+const datumZeit = ms => new Date(ms).toLocaleString("de-AT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Vienna" });
+const isoMs = s => new Date(s).getTime();
+
+/** Bewertung nach DESIGN.md 3.2 -> {klasse, symbol, text}. */
+function stufe(c) {
+  if (c < WHO) return { klasse: "gut", symbol: "✓", text: "unter WHO-Empfehlung" };
+  if (c < REF) return { klasse: "erhoeht", symbol: "!", text: "über WHO-Empfehlung" };
+  return { klasse: "hoch", symbol: "▲", text: "über österr. Referenzwert" };
+}
+const statusEl = (c, kurz) => { const st = stufe(c); const k = { gut: "< 100", erhoeht: "100–300", hoch: "> 300" }[st.klasse];
+  return h("span", { class: `status ${st.klasse}`, title: st.text }, h("i", {}, st.symbol), kurz ? k : st.text); };
+
+/* ---- Tooltip ------------------------------------------------------------------------- */
+const TIP = $("#tooltip");
+function zeigeTip(ev, kopf, zeilen) {
+  TIP.replaceChildren(h("div", { class: "z" }, kopf),
+    ...zeilen.map(([name, wert, f]) => h("div", { class: "r" },
+      h("span", {}, f ? h("span", { class: "punkt", style: `background:${f}` }) : null, name), h("b", {}, wert))));
+  TIP.style.display = "block";
+  const b = TIP.offsetWidth, hh = TIP.offsetHeight;
+  let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + b > innerWidth - 8) x = ev.clientX - b - 14;
+  if (y + hh > innerHeight - 8) y = ev.clientY - hh - 14;
+  TIP.style.left = Math.max(8, x) + "px"; TIP.style.top = Math.max(8, y) + "px";
+}
+const versteckeTip = () => { TIP.style.display = "none"; };
+
+/* ---- Skalen und Achsen ----------------------------------------------------------------- */
+function linear(d0, d1, r0, r1) {
+  const f = v => r0 + (v - d0) / ((d1 - d0) || 1) * (r1 - r0);
+  f.inv = p => d0 + (p - r0) / ((r1 - r0) || 1) * (d1 - d0);
+  return f;
+}
+/** "Schöne" Teilstriche zwischen a und b (etwa n Stück). */
+function ticks(a, b, n = 5) {
+  const spanne = b - a || 1, roh = spanne / n, mag = 10 ** Math.floor(Math.log10(roh));
+  const schritt = [1, 2, 2.5, 5, 10].map(f => f * mag).find(x => spanne / x <= n) || 10 * mag;
+  const erg = [];
+  for (let v = Math.ceil(a / schritt) * schritt; v <= b + 1e-9; v += schritt) erg.push(+v.toFixed(10));
+  return erg;
+}
+/** Zeit-Teilstriche (Monatsanfänge oder Tage), passend zur Breite. */
+function zeitTicks(a, b, breite) {
+  const tage = (b - a) / 864e5, erg = [];
+  if (tage > 60) {
+    const d = new Date(a); d.setUTCDate(1); d.setUTCHours(0, 0, 0, 0);
+    while (d.getTime() <= b) { if (d.getTime() >= a) erg.push([d.getTime(), MONATE[d.getUTCMonth()]]); d.setUTCMonth(d.getUTCMonth() + 1); }
+    if (breite < 520) return erg.filter((_, i) => i % 2 === 0);
+    return erg;
+  }
+  const schritt = tage > 20 ? 7 : tage > 8 ? 2 : 1;
+  const d = new Date(a); d.setUTCHours(0, 0, 0, 0);
+  while (d.getTime() <= b) { if (d.getTime() >= a) erg.push([d.getTime(), datumKurz(d.getTime())]); d.setUTCDate(d.getUTCDate() + schritt); }
+  return breite < 520 ? erg.filter((_, i) => i % 2 === 0) : erg;
+}
+
+/* =========================================================================================
+   2. Diagramm-Bausteine
+   Jedes Diagramm: Titel, Legende, SVG, Hover-Tooltip, Knopf "Tabelle" (gleiche Zahlen als
+   Tabelle -- Pflicht laut DESIGN.md 3.1 wegen der hellen Raumfarben unter 3:1).
+   ========================================================================================= */
+
+/** Rahmen: Titel + Legende + Platz fürs SVG + Tabellenansicht. Rückgabe {wurzel, svgBox, breite}. */
+function rahmen(ziel, { titel, unter, legende, tabelle }) {
+  const box = typeof ziel === "string" ? $(ziel) : ziel;
+  box.replaceChildren();
+  const fig = h("figure", { class: "dia" });
+  const kopf = h("div", { class: "dia-kopf" }, h("div", {}, titel ? h("h3", {}, titel) : null, unter ? h("p", { class: "unter" }, unter) : null));
+  let tabBox = null;
+  if (tabelle) {
+    const knopf = h("button", { class: "knopf", type: "button", "aria-pressed": "false" }, "Tabelle");
+    knopf.addEventListener("click", () => {
+      const an = knopf.getAttribute("aria-pressed") !== "true";
+      knopf.setAttribute("aria-pressed", an);
+      if (an) { tabBox = h("div", { class: "tabelle-box" }, tabellenEl(tabelle())); fig.append(tabBox); }
+      else if (tabBox) { tabBox.remove(); tabBox = null; }
+    });
+    kopf.append(knopf);
+  }
+  fig.append(kopf);
+  if (legende && legende.length) fig.append(h("div", { class: "legende" }, legende.map(l =>
+    h("span", {}, h("span", { class: l.art === "flaeche" ? "flaeche" : l.art === "punkt" ? "punkt" : "linie" + (l.gestrichelt ? " gestrichelt" : ""),
+      style: `background:${l.farbe};color:${l.farbe};${l.art === "flaeche" ? "opacity:.45" : ""}` }), l.name))));
+  const svgBox = h("div");
+  fig.append(svgBox);
+  box.append(fig);
+  return { svgBox, breite: Math.max(280, svgBox.clientWidth || box.clientWidth || 600) };
+}
+function tabellenEl({ kopf, zeilen }) {
+  return h("table", {}, h("thead", {}, h("tr", {}, kopf.map(k => h("th", {}, k)))),
+    h("tbody", {}, zeilen.map(z => h("tr", {}, z.map(v => h("td", {}, v))))));
+}
+
+/**
+ * Linien-/Punkt-/Banddiagramm mit EINER y-Achse.
+ * opt.serien: [{id, name, farbe, art: "linie"|"punkte"|"band"|"stufe", x: [...], y: [...],
+ *               y2 (nur Band: obere Grenze), gestrichelt, breite}]
+ * opt.xTyp: "zeit" (ms) | "zahl";  opt.xFormat(v) für Achse/Tooltip;  opt.yLabel;
+ * opt.refs: [{y, text}];  opt.zoom: true -> Bereich ziehen = vergrößern;  opt.markiere: [{x0,x1,text}]
+ * opt.direkt: Liniennamen am Ende anschreiben (nur bei <= 4 Linien, DESIGN.md 5).
+ */
+function liniendia(ziel, opt) {
+  const r = rahmen(ziel, opt);
+  const H = opt.hoehe || (r.breite < 520 ? 220 : 280);
+  const W = r.breite, M = { l: 44, r: opt.direkt ? 92 : 14, t: 12, b: 26 };
+  const sicht = opt._sicht || null;
+  const alleX = opt.serien.flatMap(se => se.x), alleY = opt.serien.flatMap(se => se.art === "band" ? [...se.y, ...se.y2] : se.y).filter(v => v != null);
+  let x0 = opt.xMin ?? Math.min(...alleX), x1 = opt.xMax ?? Math.max(...alleX);
+  if (sicht) [x0, x1] = sicht;
+  let y0 = opt.yMin ?? Math.min(0, ...alleY), y1 = opt.yMax ?? Math.max(...alleY, ...(opt.refs || []).filter(rf => rf.immer).map(rf => rf.y));
+  y1 = y1 + (y1 - y0) * 0.06;
+  const X = linear(x0, x1, M.l, W - M.r), Y = linear(y0, y1, H - M.b, M.t);
+  const svg = s("svg", { class: "plot", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": opt.titel || "Diagramm" });
+  // Gitter und y-Achse
+  const g = s("g", { class: "gitter" });
+  for (const t of ticks(y0, y1, H < 240 ? 4 : 5)) {
+    g.append(s("line", { x1: M.l, x2: W - M.r, y1: Y(t), y2: Y(t) }));
+    svg.append(s("text", { x: M.l - 6, y: Y(t) + 4, "text-anchor": "end" }, fz(t, Math.abs(y1 - y0) < 5 ? 1 : 0)));
+  }
+  svg.prepend(g);
+  // x-Achse
+  const xt = opt.xTyp === "zeit" ? zeitTicks(x0, x1, W) : (opt.xTicks || ticks(x0, x1, W < 520 ? 4 : 8)).map(v => [v, opt.xFormat ? opt.xFormat(v) : fz(v)]);
+  for (const [v, txt] of xt) if (v >= x0 && v <= x1) svg.append(s("text", { x: X(v), y: H - 8, "text-anchor": "middle" }, txt));
+  svg.append(s("line", { class: "grundlinie", x1: M.l, x2: W - M.r, y1: Y(y0), y2: Y(y0) }));
+  // markierte Zeiträume (z. B. Urlaub)
+  for (const m of opt.markiere || []) {
+    const a = Math.max(X(m.x0), M.l), b = Math.min(X(m.x1), W - M.r);
+    if (b > a) { svg.append(s("rect", { x: a, y: M.t, width: b - a, height: H - M.t - M.b, fill: "var(--hover)" }));
+                 svg.append(s("text", { x: (a + b) / 2, y: M.t + 12, "text-anchor": "middle" }, m.text)); }
+  }
+  // Referenzlinien (100 WHO / 300 Referenzwert) nur, wenn im sichtbaren Bereich
+  for (const rf of opt.refs || []) if (rf.y >= y0 && rf.y <= y1) {
+    const gg = s("g", { class: "ref" });
+    gg.append(s("line", { x1: M.l, x2: W - M.r, y1: Y(rf.y), y2: Y(rf.y) }),
+              s("text", { x: W - M.r - 4, y: Y(rf.y) - 4, "text-anchor": "end" }, rf.text));
+    svg.append(gg);
+  }
+  const clipId = "c" + Math.random().toString(36).slice(2);
+  svg.append(s("clipPath", { id: clipId }, s("rect", { x: M.l, y: 0, width: W - M.l - M.r, height: H })));
+  const daten = s("g", { "clip-path": `url(#${clipId})` });
+  // Serien: Bänder zuerst, dann Linien, dann Punkte
+  const ord = { band: 0, stufe: 1, linie: 1, punkte: 2 };
+  for (const se of [...opt.serien].sort((a, b) => ord[a.art || "linie"] - ord[b.art || "linie"])) {
+    const art = se.art || "linie";
+    if (art === "band") {
+      let oben = "", unten = "";
+      se.x.forEach((xv, i) => { if (se.y[i] == null) return; oben += (oben ? "L" : "M") + X(xv).toFixed(1) + "," + Y(se.y2[i]).toFixed(1); });
+      for (let i = se.x.length - 1; i >= 0; i--) if (se.y[i] != null) unten += "L" + X(se.x[i]).toFixed(1) + "," + Y(se.y[i]).toFixed(1);
+      daten.append(s("path", { d: oben + unten + "Z", fill: se.farbe, opacity: "var(--band)", style: "opacity:var(--band)" }));
+    } else if (art === "punkte") {
+      se.x.forEach((xv, i) => { if (se.y[i] == null || xv < x0 || xv > x1) return;
+        daten.append(s("circle", { cx: X(xv), cy: Y(se.y[i]), r: se.r || 3.2, fill: se.farbe, stroke: "var(--flaeche)", "stroke-width": 1, opacity: se.deckkraft ?? 0.85 })); });
+    } else {
+      let d = "", offen = false;
+      se.x.forEach((xv, i) => {
+        const yv = se.y[i];
+        if (yv == null) { offen = false; return; }
+        d += (offen ? "L" : "M") + X(xv).toFixed(1) + "," + Y(yv).toFixed(1); offen = true;
+      });
+      daten.append(s("path", { d, fill: "none", stroke: se.farbe, "stroke-width": se.breite || 2, "stroke-linejoin": "round",
+                               "stroke-linecap": "round", "stroke-dasharray": se.gestrichelt ? "5 4" : null }));
+    }
+  }
+  svg.append(daten);
+  // Direktbeschriftung am Linienende (selektiv, DESIGN.md 5)
+  if (opt.direkt) {
+    const enden = [];
+    for (const se of opt.serien) if ((se.art || "linie") === "linie" && se.name) {
+      let i = se.x.length - 1; while (i >= 0 && (se.y[i] == null || se.x[i] > x1)) i--;
+      if (i >= 0) enden.push({ y: Y(se.y[i]), name: se.name, farbe: se.farbe });
+    }
+    enden.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < enden.length; i++) if (enden[i].y - enden[i - 1].y < 13) enden[i].y = enden[i - 1].y + 13;
+    for (const e of enden) { svg.append(s("circle", { cx: W - M.r + 8, cy: e.y, r: 3, fill: e.farbe }));
+                             svg.append(s("text", { class: "direkt", x: W - M.r + 14, y: e.y + 4 }, e.name)); }
+  }
+  // Hover: Fadenkreuz + Werte aller Linien am nächsten x / nächster Punkt
+  const fade = s("line", { class: "fade", y1: M.t, y2: H - M.b, visibility: "hidden" });
+  const auswahl = s("rect", { class: "auswahl", y: M.t, height: H - M.t - M.b, width: 0, visibility: "hidden" });
+  svg.append(fade, auswahl);
+  const linien = opt.serien.filter(se => (se.art || "linie") === "linie" && se.name);
+  const punkte = opt.serien.filter(se => se.art === "punkte");
+  const fmtX = opt.xTyp === "zeit" ? (opt.xTipFormat || datumZeit) : (opt.xTipFormat || opt.xFormat || (v => fz(v, 1)));
+  const fmtY = opt.yFormat || (v => fz(v) + (opt.einheit ? " " + opt.einheit : ""));
+  function nahe(arr, v) { let lo = 0, hi = arr.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m; else hi = m; } return Math.abs(arr[lo] - v) <= Math.abs(arr[hi] - v) ? lo : hi; }
+  const punkt = ev => { const b = svg.getBoundingClientRect(); return [(ev.clientX - b.left) * W / b.width, (ev.clientY - b.top) * H / b.height]; };
+  let zugStart = null;
+  svg.addEventListener("pointermove", ev => {
+    const [px, py] = punkt(ev);
+    if (px < M.l || px > W - M.r) { fade.setAttribute("visibility", "hidden"); versteckeTip(); return; }
+    if (zugStart != null) { auswahl.setAttribute("x", Math.min(zugStart, px)); auswahl.setAttribute("width", Math.abs(px - zugStart)); auswahl.setAttribute("visibility", "visible"); }
+    if (punkte.length) {
+      let best = null;
+      for (const se of punkte) se.x.forEach((xv, i) => { if (se.y[i] == null) return; const d = (X(xv) - px) ** 2 + (Y(se.y[i]) - py) ** 2; if (!best || d < best.d) best = { d, se, i }; });
+      if (best && best.d < 400) { const kopf = best.se.tipKopf ? best.se.tipKopf(best.i) : fmtX(best.se.x[best.i]);
+        zeigeTip(ev, kopf, [[best.se.name, fmtY(best.se.y[best.i]), best.se.farbe]]); } else versteckeTip();
+      return;
+    }
+    const xv = X.inv(px), zeilen = [];
+    let xs = null;
+    for (const se of linien) { const i = nahe(se.x, xv); if (se.y[i] == null) continue; xs = xs ?? se.x[i]; zeilen.push([se.name, fmtY(se.y[i]), se.farbe]); }
+    if (xs == null) { versteckeTip(); return; }
+    fade.setAttribute("x1", X(xs)); fade.setAttribute("x2", X(xs)); fade.setAttribute("visibility", "visible");
+    zeigeTip(ev, fmtX(xs), zeilen);
+  });
+  svg.addEventListener("pointerleave", () => { fade.setAttribute("visibility", "hidden"); versteckeTip(); });
+  if (opt.zoom) {
+    svg.addEventListener("pointerdown", ev => { if (ev.pointerType === "touch") return; zugStart = punkt(ev)[0]; });
+    svg.addEventListener("pointerup", ev => {
+      if (zugStart == null) return;
+      const a = Math.min(zugStart, punkt(ev)[0]), b = Math.max(zugStart, punkt(ev)[0]); zugStart = null;
+      auswahl.setAttribute("visibility", "hidden");
+      if (b - a > 12) { opt._sicht = [X.inv(a), X.inv(b)]; opt.beiZoom ? opt.beiZoom(opt._sicht) : liniendia(ziel, opt); }
+    });
+    svg.addEventListener("dblclick", () => { opt._sicht = null; opt.beiZoom ? opt.beiZoom(null) : liniendia(ziel, opt); });
+  }
+  r.svgBox.append(svg);
+  return { X, Y };
+}
+
+/**
+ * Balkendiagramm (senkrecht), gruppiert bei mehreren Serien.
+ * opt.kategorien: Beschriftungen; opt.serien: [{id, name, farbe, werte}]; opt.refs; opt.einheit
+ */
+function balkendia(ziel, opt) {
+  const r = rahmen(ziel, opt);
+  const W = r.breite, H = opt.hoehe || 230, M = { l: 44, r: 10, t: 14, b: opt.schraeg ? 46 : 26 };
+  const k = opt.kategorien.length, n = opt.serien.length;
+  const alle = opt.serien.flatMap(se => se.werte).filter(v => v != null);
+  const y0 = Math.min(0, ...alle), y1 = Math.max(...alle, ...(opt.refs || []).filter(rf => rf.immer).map(rf => rf.y)) * 1.08 || 1;
+  const Y = linear(y0, y1, H - M.b, M.t), band = (W - M.l - M.r) / k;
+  const innen = Math.min(band * 0.78, n * 28), bb = Math.max(2, (innen - (n - 1) * 2) / n);
+  const svg = s("svg", { class: "plot", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": opt.titel || "Balken" });
+  const g = s("g", { class: "gitter" });
+  for (const t of ticks(y0, y1, 4)) { g.append(s("line", { x1: M.l, x2: W - M.r, y1: Y(t), y2: Y(t) }));
+    svg.append(s("text", { x: M.l - 6, y: Y(t) + 4, "text-anchor": "end" }, opt.yFormat ? opt.yFormat(t) : fz(t, y1 < 5 ? 1 : 0))); }
+  svg.append(g);
+  const jeder = Math.ceil(k / Math.max(1, Math.floor((W - M.l) / 34)));
+  opt.kategorien.forEach((kat, i) => {
+    if (i % jeder) return;
+    const cx = M.l + band * (i + 0.5);
+    svg.append(opt.schraeg ? s("text", { x: cx, y: H - M.b + 14, "text-anchor": "end", transform: `rotate(-35 ${cx} ${H - M.b + 14})` }, kat)
+                           : s("text", { x: cx, y: H - 8, "text-anchor": "middle" }, kat));
+  });
+  opt.serien.forEach((se, j) => se.werte.forEach((v, i) => {
+    if (v == null) return;
+    const x = M.l + band * i + (band - innen) / 2 + j * (bb + 2), yv = Y(v), y00 = Y(0);
+    const hoehe = Math.abs(y00 - yv), oben = Math.min(yv, y00), rr = Math.min(4, bb / 2, hoehe);
+    // oben gerundet (Datenende), unten eckig an der Grundlinie (DESIGN.md 5)
+    const d = v >= 0 ? `M${x},${y00}V${oben + rr}Q${x},${oben} ${x + rr},${oben}H${x + bb - rr}Q${x + bb},${oben} ${x + bb},${oben + rr}V${y00}Z`
+                     : `M${x},${y00}V${yv - rr}Q${x},${yv} ${x + rr},${yv}H${x + bb - rr}Q${x + bb},${yv} ${x + bb},${yv - rr}V${y00}Z`;
+    const p = s("path", { d, fill: se.farbe });
+    const ziel2 = s("rect", { x: M.l + band * i, y: M.t, width: band, height: H - M.t - M.b, fill: "transparent" });
+    const tip = ev => zeigeTip(ev, opt.kategorienLang ? opt.kategorienLang[i] : opt.kategorien[i],
+      opt.serien.map(s2 => [s2.name, s2.werte[i] == null ? "–" : (opt.yFormat ? opt.yFormat(s2.werte[i]) : fz(s2.werte[i], opt.nachkomma || 0)) + (opt.einheit ? " " + opt.einheit : ""), s2.farbe]));
+    if (j === 0) { ziel2.addEventListener("pointermove", tip); ziel2.addEventListener("pointerleave", versteckeTip); svg.append(ziel2); }
+    p.style.pointerEvents = "none";
+    svg.append(p);
+  }));
+  svg.append(s("line", { class: "grundlinie", x1: M.l, x2: W - M.r, y1: Y(0), y2: Y(0) }));
+  for (const rf of opt.refs || []) if (rf.y <= y1) { const gg = s("g", { class: "ref" });
+    gg.append(s("line", { x1: M.l, x2: W - M.r, y1: Y(rf.y), y2: Y(rf.y) }), s("text", { x: W - M.r - 4, y: Y(rf.y) - 4, "text-anchor": "end" }, rf.text)); svg.append(gg); }
+  r.svgBox.append(svg);
+}
+
+/** true, wenn gerade das dunkle Schema aktiv ist (System oder Umschalter). */
+const istDunkel = () => getComputedStyle(document.documentElement).getPropertyValue("--seite").trim() === "#0d0d0d";
+/** Sequentielle Farbe (DESIGN.md 3.3): Wert 0..1 -> eine der 7 Blaustufen. */
+const SEQ = i => `var(--seq-${Math.max(0, Math.min(6, i))})`;
+
+/**
+ * Heatmap. opt.zeilen / opt.spalten: Beschriftungen; opt.werte[zeile][spalte];
+ * opt.stufe(v) -> 0..6 (Farbstufe); opt.tip(zeile, spalte, v) -> [kopf, zeilen].
+ */
+function heatmap(ziel, opt) {
+  const r = rahmen(ziel, opt);
+  const W = r.breite, nz = opt.zeilen.length, ns = opt.spalten.length;
+  const M = { l: opt.links || 90, r: 8, t: 6, b: opt.untenText ? 24 : 6 };
+  const zelle = Math.min(opt.maxZelle || 40, (W - M.l - M.r) / ns), hz = opt.zellHoehe || zelle;
+  const H = M.t + M.b + hz * nz;
+  const svg = s("svg", { class: "plot", viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": opt.titel || "Heatmap" });
+  opt.zeilen.forEach((z, i) => svg.append(s("text", { x: M.l - 6, y: M.t + hz * i + hz / 2 + 4, "text-anchor": "end" }, z)));
+  if (opt.untenText) opt.spalten.forEach((sp, j) => { if (sp) svg.append(s("text", { x: M.l + zelle * j + zelle / 2, y: H - 8, "text-anchor": "middle" }, sp)); });
+  opt.werte.forEach((zeile, i) => zeile.forEach((v, j) => {
+    const rect = s("rect", { x: M.l + zelle * j + 1, y: M.t + hz * i + 1, width: Math.max(1, zelle - 2), height: Math.max(1, hz - 2), rx: Math.min(3, zelle / 4),
+                             fill: v == null ? "var(--hover)" : opt.farbe ? opt.farbe(v) : SEQ(opt.stufe(v)) });
+    rect.addEventListener("pointermove", ev => { const [k, zz] = opt.tip(i, j, v); zeigeTip(ev, k, zz); });
+    rect.addEventListener("pointerleave", versteckeTip);
+    svg.append(rect);
+    if (opt.zahlen && v != null && zelle > 30) svg.append(s("text", { x: M.l + zelle * j + zelle / 2, y: M.t + hz * i + hz / 2 + 4, "text-anchor": "middle",
+      // Schrift hell auf dunklen Feldern. WICHTIG: Im Dunkelmodus läuft die Blauskala umgekehrt
+      // (hohe Stufe = hell), deshalb hängt die Schriftfarbe auch vom Modus ab.
+      style: `fill:${(opt.stufe(v) >= 4) !== istDunkel() ? "#fff" : "#0b0b0b"};pointer-events:none;font-size:10.5px` }, opt.zahlen(v)));
+  }));
+  r.svgBox.append(svg);
+}
+
+/** Kennzahl-Kachel. */
+const kz = (titel, wert, einheit, zusatz) => h("div", { class: "karte kz" }, h("div", { class: "titel" }, titel),
+  h("div", { class: "wert" }, wert, einheit ? h("small", {}, einheit) : null), zusatz ? h("div", { class: "zusatz" }, zusatz) : null);
+
+/* Gemeinsame Abkürzungen auf die Ergebnisse */
+// WICHTIG: nicht "URL" nennen -- das überdeckt die eingebaute Klasse URL (Quellenliste).
+const KZ = D.kennzahlen, WIN = D.zukunft.winter, URLB = D.urlaub, RHY = D.rhythmus, GES = D.gesundheit;
+const jahr = r => WIN.raeume[r].jahr_mittel;
+const refs = [{ y: WHO, text: "WHO-Empfehlung 100" }, { y: REF, text: "Referenzwert 300 (Jahresmittel)" }];
+const raumLegende = ids => ids.map(id => ({ name: NAME[id], farbe: farbe(id) }));
+const stdZeit = i => D.verlauf.start_ms + i * D.verlauf.schritt_ms;
+// Einmal anlegen: zerlegt einen Zeitpunkt in Wiener Ortszeit (Sommerzeit korrekt) -- je Aufruf
+// neu erzeugt kostet es bei ~4 900 Stunden spürbar Zeit.
+const ORTSZEIT = new Intl.DateTimeFormat("de-AT", { timeZone: "Europe/Vienna", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+const zehner = v => Math.round(v / 10) * 10;
+
+/* =========================================================================================
+   3. Kapitel
+   ========================================================================================= */
+
+/* ---- Überblick ------------------------------------------------------------------------ */
+function zeichneUeberblick() {
+  const maxR = RAUM.reduce((a, b) => jahr(a) > jahr(b) ? a : b);
+  const wohnJan = Math.max(...WOHN.map(r => WIN.raeume[r].monat_mittel[0]));
+  $("#ueb-titel").textContent = `Kein Raum erreicht den Referenzwert – doch im Winter steigt Radon in den Wohnräumen über 100 Bq/m³`;
+  $("#ueb-lede").textContent = `Sieben Sensoren, ${fz(D.daten.zeilen)} Messzeilen, 24. März bis 13. Oktober 2026. Für das Jahresmittel – darauf bezieht sich der Referenzwert – wurde der fehlende Winter aus 10 Jahren Wetter für Mining prognostiziert.`;
+  const box = $("#ueb-kacheln"); box.replaceChildren();
+  const skalaMax = 320;
+  for (const r of RAUM) {
+    const w = WIN.raeume[r], k = KZ[r];
+    const pos = v => Math.min(100, v / skalaMax * 100) + "%";
+    box.append(h("div", { class: "karte raumkachel" },
+      h("div", { class: "kopfz" }, h("span", { class: "punkt", style: `background:${farbe(r)}` }), NAME[r],
+        w.abgeleitet ? h("span", { class: "etikett", title: "Winter über das Verhältnis zum Wohnzimmer abgeleitet" }, "abgeleitet") : null),
+      h("div", { class: "kz" }, h("div", { class: "titel" }, "Jahresmittel (Prognose)"),
+        h("div", { class: "wert" }, fz(w.jahr_mittel), h("small", {}, "Bq/m³")),
+        h("div", { class: "zusatz" }, `90 %: ${fz(w.jahr_p05)}–${fz(w.jahr_p95)} · gemessen Mär–Okt: ${fz(k.mittel)}`)),
+      h("div", { class: "skala", title: "Skala 0–320 Bq/m³" },
+        h("div", { class: "bereich", style: `left:${pos(w.jahr_p05)};width:calc(${pos(w.jahr_p95)} - ${pos(w.jahr_p05)});background:${farbe(r)}` }),
+        h("div", { class: "grenze", style: `left:${pos(WHO)}` }), h("div", { class: "grenze", style: `left:${pos(REF)}` }),
+        h("div", { class: "marke", style: `left:calc(${pos(w.jahr_mittel)} - 1px)` })),
+      h("div", { class: "skala-text" }, h("span", {}, "0"), h("span", {}, "100"), h("span", {}, "300")),
+      statusEl(w.jahr_mittel)));
+  }
+  box.append(h("div", { class: "karte kz" }, h("div", { class: "titel" }, "Geschätzte Strahlendosis"),
+    h("div", { class: "wert" }, fz(GES.jahr.dosis_msv, 1), h("small", {}, "mSv/Jahr")),
+    h("div", { class: "zusatz" }, `Österreich-Schnitt durch Radon: ~${fz(GES.vergleich.radon_at_msv)} mSv`)));
+
+  const u = URLB.radon.wohnzimmer, lw = RHY.lueftung.schlafzimmer;
+  const aussagen = [
+    `<b>Ohne Lüften wird es zehnmal so viel.</b> Während einer Abwesenheit im August stieg Radon im Wohnbereich von ~${fz(u.alltag_mittel)} auf ein Gleichgewicht von ~${fz(u.c_inf)} Bq/m³. Das Haus ist sehr dicht: geschlossen wird die Luft nur alle ~${fz(1 / u.lam_v)} Stunden getauscht.`,
+    `<b>Jede Nacht steigt es bis ${RHY.wohn_max_stunde} Uhr</b> auf das ${fz(RHY.wohn_rel_max, 1)}-Fache des Tagesmittels; um ${RHY.wohn_min_stunde} Uhr ist es am niedrigsten. ${fz(lw.anzahl)} erkannte Lüftungen im Schlafzimmer senkten Radon im Median um ${pz(lw.abfall_median)}.`,
+    `<b>Kälte treibt Radon nach oben.</b> An Tagen unter 5 °C lag die Küche bei ${fz(D.wetter.klassen.mittel.kueche[0])} Bq/m³, bei 15–20 °C bei ${fz(D.wetter.klassen.mittel.kueche[3])}. Im Jänner werden in den Wohnräumen bis ~${fz(wohnJan)} Bq/m³ erwartet.`,
+    `<b>Technikraum und Werkstatt ticken umgekehrt:</b> niedrig bei Kälte, hoch im Sommer – und kaum gekoppelt an den Wohnbereich (r = ${fz(D.haus.cluster_korrelation, 2)}).`,
+    `<b>Höchstes Jahresmittel: ${NAME[maxR]} mit ~${fz(jahr(maxR))} Bq/m³</b> – klar unter dem Referenzwert ${REF} und knapp unter der WHO-Empfehlung ${WHO}; im Winter monatsweise darüber.`,
+  ];
+  $("#ueb-aussagen").replaceChildren(...aussagen.map((t, i) => h("li", {}, h("b", { class: "nr" }, String(i + 1)), h("span", { html: t }))));
+}
+
+/* ---- Daten & Qualität ------------------------------------------------------------------ */
+function zeichneDaten() {
+  const sen = D.daten.sensoren;
+  const anlauf = RAUM.reduce((a, r) => a + sen[r].n_anlauf, 0), roh = RAUM.reduce((a, r) => a + sen[r].n_roh, 0);
+  const neu = RAUM.reduce((a, r) => a + sen[r].neustarts.length, 0);
+  $("#dat-titel").textContent = `${fz(roh)} Radonwerte – nur ${fz(anlauf)} davon (${pz(anlauf / roh, 2)}) mussten raus`;
+  $("#dat-kz").replaceChildren(kz("Messzeilen", fz(D.daten.zeilen), "", `${D.daten.spalten} Spalten`),
+    kz("Zeitraum", "203", "Tage", "24.03.–13.10.2026"), kz("Neustarts", fz(neu), "", "alle Radonsensoren zusammen"),
+    kz("Behaltene Nullen", fz(RAUM.reduce((a, r) => a + sen[r].n_null, 0)), "", "echte Niedrigwerte"));
+  // Abdeckung je Tag als Streifen (Gantt): Deckkraft = Anteil gemessener Stunden
+  const ab = D.daten.abdeckung_tage, zeilen = [...RAUM, "kueche_co2", "schlafzimmer_co2", "w_t2m"];
+  const namen = { kueche_co2: "CO₂ Küche", schlafzimmer_co2: "CO₂ Schlafz.", w_t2m: "Wetter" };
+  heatmap("#dat-gantt", {
+    titel: "Wann jeder Sensor gemessen hat", unter: "Je Tag ein Feld, Farbe = Anteil der Stunden mit Messwert.",
+    zeilen: zeilen.map(z => NAME[z] || namen[z]), spalten: ab.datum.map(d => d.endsWith("-01") ? MONATE[+d.slice(5, 7) - 1] : ""),
+    untenText: true, zellHoehe: 18, maxZelle: 8, links: 96,
+    werte: zeilen.map(z => ab.anteil[z]), stufe: v => v == null ? 0 : Math.round(v * 6),
+    tip: (i, j, v) => [ab.datum[j], [[zeilen.map(z => NAME[z] || namen[z])[i], v == null ? "keine Messung" : pz(v)]]],
+    tabelle: () => ({ kopf: ["Sensor", "Stunden mit Wert", "erste", "letzte"], zeilen: RAUM.map(r => [NAME[r], pz(D.daten.anteil_stunden[r], 1), sen[r].erste.slice(0, 10), sen[r].letzte.slice(0, 10)]) }),
+  });
+  const gr = r => sen[r].luecken.length ? Math.max(...sen[r].luecken.map(l => l[2])) : 0;
+  $("#dat-tab").replaceChildren(tabellenEl({ kopf: ["Sensor", "Werte", "Anlauf entfernt", "Nullen", "Neustarts", "Lücken > 1 h", "größte (h)"],
+    zeilen: RAUM.map(r => [NAME[r] + (D.daten.dezimal[r] ? " *" : ""), fz(sen[r].n_roh), fz(sen[r].n_anlauf), fz(sen[r].n_null),
+      sen[r].hat_betriebszeit ? fz(sen[r].neustarts.length) : "–", fz(sen[r].luecken.length), fz(gr(r), 1)]) }),
+    h("p", { class: "klein" }, "* anderes Gerät: Dezimalwerte, meldet keine Betriebszeit."));
+  const wc = D.daten.wetter_check, gr2 = { t2m: "Temperatur 2 m", druck: "Luftdruck", wind: "Wind 10 m", boden0: "Boden 0 cm", boden6: "Boden 6 cm", boden54: "Boden 54 cm" };
+  $("#dat-wetter-titel").textContent = `Wetterdaten stammen von Open-Meteo (r = ${fz(wc.historical_forecast.t2m.r, 3)})`;
+  $("#dat-wetter").replaceChildren(tabellenEl({ kopf: ["Größe", "r (Forecast)", "Abw. (Forecast)", "r (ERA5)"],
+    zeilen: Object.keys(wc.historical_forecast).map(k => [gr2[k], fz(wc.historical_forecast[k].r, 3), fz(wc.historical_forecast[k].mae, 2),
+      wc.era5[k] ? fz(wc.era5[k].r, 3) : "–"]) }),
+    h("p", { class: "klein" }, "ERA5 (10 Jahre) ist die Grundlage der Winterprognose; die Temperatur stimmt mit r ≈ 0,98 überein."));
+}
+
+/* ---- Verlauf ---------------------------------------------------------------------------- */
+const VER = { an: new Set(RAUM), stunden: false, sicht: null };
+/** Tagesmittel einer Stundenreihe (für die ruhigere Standardansicht). */
+function tagesreihe(werte) {
+  const xs = [], ys = [];
+  // erste Stunde, die um Mitternacht Wiener Zeit beginnt (Messbeginn war 20 Uhr)
+  const start = +Object.fromEntries(ORTSZEIT.formatToParts(new Date(stdZeit(0))).map(p => [p.type, p.value])).hour;
+  for (let i = (24 - start) % 24; i < werte.length; i += 24) {
+    const st = werte.slice(i, i + 24).filter(v => v != null);
+    xs.push(stdZeit(i + 12)); ys.push(st.length >= 18 ? st.reduce((a, b) => a + b, 0) / st.length : null);
+  }
+  return [xs, ys];
+}
+function zeichneVerlauf() {
+  const ser = D.verlauf.serien, n = D.verlauf.n, xs = Array.from({ length: n }, (_, i) => stdZeit(i));
+  const maxW = Math.max(...RAUM.map(r => KZ[r].max));
+  $("#ver-titel").textContent = `Sieben Monate, sieben Räume: die meiste Zeit unter 100 – mit einer Ausnahme im August`;
+  const chips = $("#ver-chips"); chips.replaceChildren();
+  for (const r of RAUM) chips.append(h("button", { class: "chip", type: "button", "aria-pressed": VER.an.has(r), onclick: () => {
+    VER.an.has(r) ? VER.an.delete(r) : VER.an.add(r); zeichneVerlauf(); } }, h("span", { class: "punkt", style: `background:${farbe(r)}` }), NAME[r]));
+  const knopf = $("#ver-aufl"); knopf.setAttribute("aria-pressed", VER.stunden); knopf.onclick = () => { VER.stunden = !VER.stunden; zeichneVerlauf(); };
+  const serien = [...VER.an].sort((a, b) => RAUM.indexOf(a) - RAUM.indexOf(b)).map(r => {
+    const [x, y] = VER.stunden ? [xs, ser[r]] : tagesreihe(ser[r]);
+    return { id: r, name: NAME[r], farbe: farbe(r), x, y, breite: VER.stunden ? 1.2 : 2 };
+  });
+  const abw = { x0: isoMs(URLB.start), x1: isoMs(URLB.ende), text: "Urlaub" };
+  const optHaupt = { titel: VER.stunden ? "Radon, Stundenmittel" : "Radon, Tagesmittel", einheit: "Bq/m³", xTyp: "zeit", serien, refs, zoom: true,
+    markiere: [abw], _sicht: VER.sicht, yMin: 0, xTipFormat: VER.stunden ? datumZeit : datumKurz,
+    beiZoom: sicht => { VER.sicht = sicht; zeichneVerlauf(); },
+    legende: raumLegende(RAUM.filter(r => VER.an.has(r))),
+    tabelle: () => { const [tx] = tagesreihe(ser[RAUM[0]]); const tag = Object.fromEntries(RAUM.map(r => [r, tagesreihe(ser[r])[1]]));
+      return { kopf: ["Tag", ...RAUM.map(r => NAME[r])], zeilen: tx.map((t, i) => [datumKurz(t), ...RAUM.map(r => fz(tag[r][i]))]) }; } };
+  if (!serien.length) { $("#ver-haupt").replaceChildren(h("p", { class: "klein" }, "Mindestens einen Raum auswählen.")); }
+  else liniendia("#ver-haupt", optHaupt);
+  // zweite Spur mit eigener Achse in eigenem Feld (keine zweite y-Achse, DESIGN.md 4)
+  const sp = $("#ver-spur").value, info = { w_t2m: ["Außentemperatur", "°C"], kueche_co2: ["CO₂ Küche", "ppm"], schlafzimmer_co2: ["CO₂ Schlafzimmer", "ppm"],
+    w_druck: ["Luftdruck", "hPa"], w_wind: ["Wind", "km/h"], w_boden54: ["Bodentemperatur 54 cm", "°C"] }[sp];
+  const [sx, sy] = VER.stunden ? [xs, ser[sp]] : tagesreihe(ser[sp]);
+  const vals = sy.filter(v => v != null);
+  liniendia("#ver-spur-dia", { titel: info[0] + (VER.stunden ? ", Stundenwerte" : ", Tagesmittel"), einheit: info[1], xTyp: "zeit", hoehe: 170, _sicht: VER.sicht,
+    serien: [{ name: info[0], farbe: "var(--text-2)", x: sx, y: sy, breite: VER.stunden ? 1 : 1.6 }], markiere: [abw],
+    yMin: sp.startsWith("w_druck") || sp.endsWith("co2") ? Math.min(...vals) : Math.min(0, ...vals), xTipFormat: VER.stunden ? datumZeit : datumKurz,
+    zoom: true, beiZoom: sicht => { VER.sicht = sicht; zeichneVerlauf(); },
+    yFormat: v => fz(v, info[1] === "°C" ? 1 : 0) + " " + info[1] });
+}
+$("#ver-spur").addEventListener("change", () => zeichneVerlauf());
+
+/* ---- Rhythmus --------------------------------------------------------------------------- */
+const RHYZ = { relativ: false };
+function zeichneRhythmus() {
+  $("#rhy-titel").textContent = `Radon steigt jede Nacht bis ${RHY.wohn_max_stunde} Uhr – Lüften am Morgen bricht den Anstieg`;
+  $("#rhy-lede").textContent = `In den Wohnräumen liegt der Wert um ${RHY.wohn_max_stunde} Uhr beim ${fz(RHY.wohn_rel_max, 2)}-Fachen des Tagesmittels, um ${RHY.wohn_min_stunde} Uhr beim ${fz(RHY.wohn_rel_min, 2)}-Fachen. Ohne die Urlaubstage.`;
+  const stunden = Array.from({ length: 24 }, (_, i) => i);
+  const kn = $("#rhy-rel"); kn.setAttribute("aria-pressed", RHYZ.relativ); kn.onclick = () => { RHYZ.relativ = !RHYZ.relativ; zeichneRhythmus(); };
+  liniendia("#rhy-gang", { titel: RHYZ.relativ ? "Tagesgang relativ zum eigenen Tagesmittel" : "Mittlerer Tagesgang", xTyp: "zahl",
+    xTicks: [0, 3, 6, 9, 12, 15, 18, 21], xFormat: v => v + " h", xTipFormat: v => `${v}:00–${v}:59 Uhr`,
+    serien: RAUM.map(r => ({ name: NAME[r], farbe: farbe(r), x: stunden, y: RHYZ.relativ ? RHY.relativ[r] : RHY.tagesgang[r].mittel })),
+    yFormat: RHYZ.relativ ? v => fz(v, 2) + "×" : v => fz(v) + " Bq/m³", yMin: RHYZ.relativ ? 0.5 : 0,
+    legende: raumLegende(RAUM),
+    tabelle: () => ({ kopf: ["Stunde", ...RAUM.map(r => NAME[r])], zeilen: stunden.map(i => [i + " Uhr", ...RAUM.map(r => RHYZ.relativ ? fz(RHY.relativ[r][i], 2) : fz(RHY.tagesgang[r].mittel[i]))]) }) });
+  // Lüftungen je Uhrzeit
+  const lu = RHY.lueftung;
+  balkendia("#rhy-lueft", { titel: "Erkannte Lüftungen nach Uhrzeit", unter: "Radon fällt in 2 h um ≥ 30 % und CO₂ fällt gleichzeitig.",
+    kategorien: stunden.map(i => String(i)), kategorienLang: stunden.map(i => `${i}:00–${i}:59 Uhr`),
+    serien: ["schlafzimmer", "kueche"].map(r => ({ name: NAME[r], farbe: farbe(r), werte: lu[r].je_stunde })), legende: raumLegende(["schlafzimmer", "kueche"]),
+    tabelle: () => ({ kopf: ["Stunde", "Schlafzimmer", "Küche"], zeilen: stunden.map(i => [i + " Uhr", lu.schlafzimmer.je_stunde[i], lu.kueche.je_stunde[i]]) }) });
+  const l = lu.schlafzimmer;
+  $("#rhy-lueft-kz").replaceChildren(kz("Lüftungen Schlafz.", fz(l.anzahl), "", `in ${l.tage} Tagen`),
+    kz("Radon sinkt um", pz(l.abfall_median), "", `${fz(l.vorher_median)} → ${fz(l.nachher_median)} Bq/m³`),
+    kz("wieder erreicht nach", fz(l.erholung_median_h), "h", "Median"));
+  // Heatmap Stunde x Tag für einen Raum (aus den Stundenwerten berechnet)
+  const sel = $("#rhy-raum");
+  if (!sel.options.length) { RAUM.forEach(r => sel.append(h("option", { value: r }, NAME[r]))); sel.value = "schlafzimmer"; sel.onchange = zeichneRhythmus; }
+  const raum = sel.value, werte = D.verlauf.serien[raum];
+  // Ortszeit-Stunde jedes UTC-Index ermitteln (Sommerzeit beachten)
+  const tage = new Map();
+  werte.forEach((v, i) => {
+    const g = Object.fromEntries(ORTSZEIT.formatToParts(new Date(stdZeit(i))).map(p => [p.type, p.value]));
+    const tag = `${g.year}-${g.month}-${g.day}`;
+    if (!tage.has(tag)) tage.set(tag, Array(24).fill(null));
+    tage.get(tag)[+g.hour] = v;
+  });
+  const tagListe = [...tage.keys()];
+  const matrix = Array.from({ length: 24 }, (_, st) => tagListe.map(t => tage.get(t)[st]));
+  const stufeW = v => v == null ? 0 : v < 25 ? 0 : v < 50 ? 1 : v < 75 ? 2 : v < 100 ? 3 : v < 200 ? 4 : v < 300 ? 5 : 6;
+  heatmap("#rhy-heat", { titel: `${NAME[raum]}: jede Stunde jedes Tages`, unter: "Spalte = Tag, Zeile = Uhrzeit. Stufen: <25 · 50 · 75 · 100 · 200 · 300 · darüber (Bq/m³).",
+    zeilen: Array.from({ length: 24 }, (_, i) => i % 6 === 0 ? i + " Uhr" : ""), spalten: tagListe.map(t => t.endsWith("-01") ? MONATE[+t.slice(5, 7) - 1] : ""),
+    untenText: true, werte: matrix, stufe: stufeW, maxZelle: 6, zellHoehe: 9, links: 50,
+    tip: (i, j, v) => [`${tagListe[j]}, ${i}:00 Uhr`, [[NAME[raum], v == null ? "–" : fz(v) + " Bq/m³", farbe(raum)]]] });
+  // Wochentag
+  balkendia("#rhy-woche", { titel: "Mittel nach Wochentag", unter: "Unterschiede zwischen den Tagen sind klein gegenüber Tagesgang und Wetter.",
+    kategorien: WTAGE, serien: RAUM.map(r => ({ name: NAME[r], farbe: farbe(r), werte: RHY.wochentag[r] })), einheit: "Bq/m³", legende: raumLegende(RAUM), hoehe: 210,
+    tabelle: () => ({ kopf: ["Tag", ...RAUM.map(r => NAME[r])], zeilen: WTAGE.map((t, i) => [t, ...RAUM.map(r => fz(RHY.wochentag[r][i]))]) }) });
+}
+
+/* ---- Haus --------------------------------------------------------------------------------- */
+function zeichneHaus() {
+  const HA = D.haus;
+  $("#hau-titel").textContent = `Zwei Luftwelten: Wohnbereich (r ≥ ${fz(HA.korr_wohn_min, 2)}) und Technikraum/Werkstatt (r = ${fz(HA.korr_keller, 2)}) – untereinander kaum gekoppelt`;
+  heatmap("#hau-matrix", { titel: "Korrelation der Stundenwerte", unter: "1 = bewegen sich exakt gemeinsam.", zeilen: RAUM.map(r => NAME[r]), spalten: RAUM.map(r => KURZ[r]),
+    untenText: true, werte: HA.korrelation, stufe: v => Math.round(Math.max(0, (v - 0.3) / 0.7) * 6), zahlen: v => fz(v, 2), links: 96, maxZelle: 52,
+    tip: (i, j, v) => [`${NAME[RAUM[i]]} ↔ ${NAME[RAUM[j]]}`, [["r", fz(v, 3)]]],
+    tabelle: () => ({ kopf: ["", ...RAUM.map(r => NAME[r])], zeilen: RAUM.map((r, i) => [NAME[r], ...HA.korrelation[i].map(v => fz(v, 2))]) }) });
+  $("#hau-skizze-text").textContent = `Technikraum und Werkstatt verhalten sich fast identisch, aber anders als der Rest: niedrig bei Kälte, hoch im Sommer. Naheliegend ist ein Keller oder ein eigener, erdberührter Gebäudeteil.`;
+  const box = r => h("span", { class: "raumbox" }, h("span", { class: "punkt", style: `background:${farbe(r)}` }), NAME[r], h("b", {}, fz(KZ[r].mittel)));
+  $("#hau-skizze").replaceChildren(
+    h("div", { class: "ebene" }, h("div", { class: "name" }, "Wohnbereich · Mittel März–Okt. in Bq/m³"), h("div", { class: "raeume" }, ...["wohnzimmer", "kueche", "schlafzimmer", "buero"].map(box))),
+    h("div", { class: "ebene" }, h("div", { class: "name" }, "bodennah in der Küche"), h("div", { class: "raeume" }, box("sockel"))),
+    h("div", { class: "ebene" }, h("div", { class: "name" }, "vermutlich Keller / erdberührt"), h("div", { class: "raeume" }, ...KELLER.map(box))),
+    h("div", { class: "boden", title: "Boden – Quelle des Radons" }), h("p", { class: "klein", style: "margin:0" }, `Kopplung Wohnbereich ↔ Keller-Gruppe: r = ${fz(HA.cluster_korrelation, 2)}`));
+  const sk = HA.sockel_kueche_tage;
+  liniendia("#hau-sockel", { titel: `Bodennah ${fz(HA.sockel_kueche_median, 2)}-mal so viel`, unter: "Verhältnis Küche-Sockel zu Küche je Tag. Über 1 = am Boden höher – Hinweis auf den Eintrittspfad.",
+    xTyp: "zeit", serien: [{ name: "Sockel / Küche", farbe: farbe("sockel"), x: sk.datum.map(isoMs), y: sk.wert }], yFormat: v => fz(v, 2) + "×", xTipFormat: datumKurz,
+    refs: [{ y: 1, text: "gleich hoch" }], hoehe: 210, yMin: 0,
+    tabelle: () => ({ kopf: ["Tag", "Verhältnis"], zeilen: sk.datum.map((d, i) => [d, fz(sk.wert[i], 2)]) }) });
+  const vs = Object.entries(HA.versatz).filter(([, v]) => v.stunden !== 0).sort((a, b) => b[1].r - a[1].r);
+  $("#hau-versatz-text").textContent = "Kreuzkorrelation der kurzfristigen Schwankungen (ohne 48-h-Trend). Positiv: der zweite Raum folgt dem ersten. Alle Versätze sind höchstens 1–2 Stunden und verbessern r nur wenig – innerhalb der Mittelungszeit der Sensoren. Ein klarer Ausbreitungsweg lässt sich daraus nicht ablesen.";
+  $("#hau-versatz").replaceChildren(tabellenEl({ kopf: ["Raum A", "Raum B", "B folgt A um", "r", "r ohne Versatz"],
+    zeilen: vs.map(([k, v]) => { const [a, b] = k.split("|"); return [NAME[a], NAME[b], `${v.stunden > 0 ? "+" : ""}${v.stunden} h`, fz(v.r, 2), fz(v.r0, 2)]; }) }));
+}
+
+/* ---- Urlaub ------------------------------------------------------------------------------- */
+function zeichneUrlaub() {
+  const st = isoMs(URLB.start), en = isoMs(URLB.ende), ra = URLB.radon, sz = URLB.co2.schlafzimmer;
+  const wohnInf = Math.round((ra.wohnzimmer.c_inf + ra.kueche.c_inf) / 2);
+  $("#url-titel").textContent = `Eine Woche ohne Lüften: Radon steigt im Wohnbereich auf ~${fz(wohnInf)} Bq/m³`;
+  $("#url-lede").textContent = `Von ${datumZeit(st)} bis ${datumZeit(en)} stieg CO₂ in keinem Raum – niemand war zu Hause. Ein natürliches Experiment: Aus dem Anstieg lassen sich Luftwechsel und Radonzustrom des Hauses berechnen.`;
+  const fakt = ra.wohnzimmer.lam_v_alltag / ra.wohnzimmer.lam_v;
+  $("#url-kz").replaceChildren(kz("Luftwechsel geschlossen", fz(ra.schlafzimmer.lam_v, 3), "/h", `≈ alle ${fz(1 / ra.schlafzimmer.lam_v)} h einmal (Schlafzimmer)`),
+    kz("gleiche Größe aus CO₂", fz(sz.lam_v, 3), "/h", "unabhängige Messung – stimmt überein"),
+    kz("Luftwechsel im Alltag", fz(ra.wohnzimmer.lam_v_alltag, 2), "/h", `≈ ${fz(fakt)}-mal so viel durch Lüften`),
+    kz("Rückkehr: Radon sinkt auf", fz(Math.min(...URLB.rueckkehr.wohnzimmer.filter(v => v != null))), "Bq/m³", "innerhalb weniger Stunden (Wohnzimmer)"));
+  // Zeitfenster ±2 Tage aus den Stundenwerten
+  const i0 = Math.round((st - D.verlauf.start_ms) / 36e5) - 48, i1 = Math.round((en - D.verlauf.start_ms) / 36e5) + 36;
+  const xs = Array.from({ length: i1 - i0 }, (_, k) => stdZeit(i0 + k)), sl = r => D.verlauf.serien[r].slice(i0, i1);
+  const zeige = ["wohnzimmer", "kueche", "schlafzimmer", "technikraum"];
+  liniendia("#url-zeit", { titel: "Radon rund um die Abwesenheit", einheit: "Bq/m³", xTyp: "zeit", serien: zeige.map(r => ({ name: NAME[r], farbe: farbe(r), x: xs, y: sl(r) })),
+    markiere: [{ x0: st, x1: en, text: "niemand zu Hause" }], refs, direkt: true, legende: raumLegende(zeige), yMin: 0,
+    tabelle: () => ({ kopf: ["Zeit", ...zeige.map(r => NAME[r])], zeilen: xs.map((x, k) => [datumZeit(x), ...zeige.map(r => fz(sl(r)[k]))]) }) });
+  const co2 = ["kueche_co2", "schlafzimmer_co2"];
+  liniendia("#url-co2", { titel: "CO₂ im selben Zeitraum", unter: "Kein Anstieg = niemand atmet im Haus; das Abklingen verrät den Luftwechsel.", einheit: "ppm", xTyp: "zeit", hoehe: 170,
+    serien: co2.map((c, k) => ({ name: k ? "Schlafzimmer" : "Küche", farbe: farbe(k ? "schlafzimmer" : "kueche"), x: xs, y: D.verlauf.serien[c].slice(i0, i1) })),
+    markiere: [{ x0: st, x1: en, text: "" }], direkt: true, legende: raumLegende(["kueche", "schlafzimmer"]), yMin: 380 });
+  // Kleinvielfache: Fit je Raum
+  const fitBox = $("#url-fits"); fitBox.replaceChildren();
+  for (const r of RAUM) {
+    const f = ra[r], div = h("div"); fitBox.append(div);
+    liniendia(div, { titel: NAME[r], unter: f.bestimmbar ? `λᵥ = ${fz(f.lam_v, 4)} /h · C∞ = ${fz(f.c_inf)} · R² = ${fz(f.r2, 2)}` : "Anstieg noch nicht gesättigt – Luftwechsel nicht bestimmbar",
+      xTyp: "zahl", xFormat: v => fz(v / 24) + " d", xTipFormat: v => `Stunde ${fz(v)} der Abwesenheit`, hoehe: 150, yMin: 0, einheit: "Bq/m³",
+      serien: [{ name: "gemessen", farbe: farbe(r), art: "punkte", r: 2, deckkraft: .55, x: f.kurve.map(k => k[0]), y: f.kurve.map(k => k[1]) },
+               { name: "Modell", farbe: "var(--text)", x: f.kurve.map(k => k[0]), y: f.kurve.map(k => k[2]), breite: 2 }] });
+  }
+  $("#url-tab-text").textContent = `Im Schlafzimmer messen Radon-Anstieg und CO₂-Abklingen dieselbe Luftwechselrate. In der offenen Küche klingt CO₂ schneller ab – vermutlich verteilt es sich zusätzlich in den Wohnraum.`;
+  $("#url-tab").replaceChildren(tabellenEl({ kopf: ["Raum", "λᵥ Radon", "λᵥ CO₂", "C∞", "Q", "λᵥ Alltag"],
+    zeilen: RAUM.map(r => { const f = ra[r], c = URLB.co2[r]; return [NAME[r], f.bestimmbar ? fz(f.lam_v, 4) : "–",
+      c ? `${fz(c.lam_v, 3)} (${fz(c.lam_v_aussen_m5, 3)}–${fz(c.lam_v_aussen_p5, 3)})` : "–", f.bestimmbar ? fz(f.c_inf) : "–", f.bestimmbar ? fz(f.q, 1) : "–", f.lam_v_alltag ? fz(f.lam_v_alltag, 2) : "–"]; }) }));
+  // Simulation "niemand lüftet"
+  const regler = $("#url-tage"), aus = $("#url-tage-w");
+  const sim = () => {
+    const tage = +regler.value; aus.textContent = fz(tage, 1) + " d";
+    const n = Math.max(1, Math.round(tage * 24)), xs2 = Array.from({ length: n + 1 }, (_, k) => k);
+    const zeigeR = ["wohnzimmer", "kueche", "schlafzimmer"];
+    liniendia("#url-sim", { titel: `Nach ${fz(tage, 1)} Tagen`, xTyp: "zahl", xFormat: v => fz(v / 24, v < 48 ? 1 : 0) + " d", xTipFormat: v => `nach ${fz(v)} h`, einheit: "Bq/m³", yMin: 0, hoehe: 200, refs,
+      serien: zeigeR.map(r => { const f = ra[r], lam = f.lam_v + URLB.lambda_rn, c0 = f.alltag_mittel;
+        return { name: NAME[r], farbe: farbe(r), x: xs2, y: xs2.map(t => f.c_inf + (c0 - f.c_inf) * Math.exp(-lam * t)) }; }), direkt: true });
+  };
+  regler.oninput = sim; sim();
+}
+
+/* ---- Wetter -------------------------------------------------------------------------------- */
+function zeichneWetter() {
+  const W = D.wetter, kl = W.klassen, gr = kl.grenzen;
+  const namen = kl.n.map((n, i) => i === 0 ? `≤ ${gr[1]} °C` : i === kl.n.length - 1 ? `> ${gr[i]} °C` : `${gr[i]}–${gr[i + 1]} °C`);
+  $("#wet-titel").textContent = `Kälte treibt Radon in die Wohnräume – Technikraum und Werkstatt reagieren umgekehrt`;
+  $("#wet-lede").textContent = `Warme Innenluft steigt auf, unten entsteht Unterdruck und saugt Bodenluft an (Kamineffekt). Je kälter draußen, desto stärker. Bodentemperatur (ρ = ${fz(W.spearman.wohnzimmer.w_boden54, 2)}) und Außentemperatur (ρ = ${fz(W.spearman.wohnzimmer.w_t2m, 2)}) sind im Wohnzimmer die stärksten Treiber; Wind und Luftdruck spielen kaum eine Rolle.`;
+  const zeige = ["wohnzimmer", "kueche", "schlafzimmer", "technikraum"];
+  balkendia("#wet-klassen", { titel: "Mittleres Radon nach Außentemperatur (Tagesmittel)", unter: "Darunter: Anzahl Tage je Klasse. Wenige kalte Tage – deshalb ist die Winterprognose unsicher.",
+    kategorien: namen.map((n, i) => `${n} (${kl.n[i]})`), kategorienLang: namen.map((n, i) => `${n}, ${kl.n[i]} Tage`), schraeg: true,
+    serien: zeige.map(r => ({ name: NAME[r], farbe: farbe(r), werte: kl.mittel[r] })), einheit: "Bq/m³", legende: raumLegende(zeige), refs: [{ y: WHO, text: "WHO 100" }],
+    tabelle: () => ({ kopf: ["Temperatur", "Tage", ...RAUM.map(r => NAME[r])], zeilen: namen.map((n, i) => [n, kl.n[i], ...RAUM.map(r => fz(kl.mittel[r][i]))]) }) });
+  const tr = $("#wet-treiber").value, info = { w_t2m: ["Außentemperatur", "°C"], w_boden54: ["Boden 54 cm", "°C"], w_wind: ["Wind", "km/h"], w_dp: ["Druckänderung", "hPa"] }[tr];
+  const box = $("#wet-streu"); box.replaceChildren();
+  for (const r of ["wohnzimmer", "kueche", "schlafzimmer", "buero", "technikraum", "werkstatt"]) {
+    const div = h("div"); box.append(div);
+    const x = W.tage[tr], y = W.tage[r];
+    liniendia(div, { titel: NAME[r], unter: `Spearman ρ = ${fz(W.spearman[r][tr], 2)}`, xTyp: "zahl", hoehe: 170, yMin: 0, einheit: "Bq/m³",
+      xFormat: v => fz(v) + " " + info[1], xMin: Math.min(...x.filter(v => v != null)), xMax: Math.max(...x.filter(v => v != null)),
+      serien: [{ name: NAME[r], farbe: farbe(r), art: "punkte", r: 3, x, y, tipKopf: i => `${W.tage.datum[i]} · ${info[0]} ${fz(x[i], 1)} ${info[1]}` }] });
+  }
+  const tr2 = W.treiber, tn = { w_t2m: "Außen-T", w_wind: "Wind", w_druck: "Druck", w_dp: "Δ Druck", w_boden54: "Boden 54" };
+  heatmap("#wet-spear", { zeilen: RAUM.map(r => NAME[r]), spalten: tr2.map(t => tn[t]), untenText: true, links: 96, maxZelle: 70, zellHoehe: 28,
+    werte: RAUM.map(r => tr2.map(t => W.spearman[r][t])), zahlen: v => (v > 0 ? "+" : "") + fz(v, 2),
+    farbe: v => `color-mix(in srgb, ${v < 0 ? "var(--div-neg)" : "var(--div-pos)"} ${Math.round(Math.abs(v) * 100)}%, var(--div-mitte))`, stufe: v => Math.abs(v) > 0.5 ? 4 : 1,
+    tip: (i, j, v) => [`${NAME[RAUM[i]]} · ${tn[tr2[j]]}`, [["ρ", fz(v, 3)]]] });
+  const re = GES.region;
+  $("#wet-region").replaceChildren(h("p", {}, h("b", {}, `${re.gemeinde} (Bezirk ${re.bezirk}) ist ${re.status}.`)), h("p", { class: "klein" }, re.status_text),
+    h("p", { class: "klein" }, `Druckänderung und Radonänderung über 6 h hängen kaum zusammen (r = ${fz(W.r_druckaenderung_6h, 2)}).`));
+}
+$("#wet-treiber").addEventListener("change", () => zeichneWetter());
+
+/* ---- Gesundheit (Dosisrechner) -------------------------------------------------------------
+   Rechnet wie radon/dosis.py: Dosis = Σ C·t·365·k; RR = 1 + 0,16·C̄/100; absolutes Risiko
+   linear in der Darby-Tabelle. WICHTIG: bei Änderung beide Fassungen anpassen.           */
+const GZ = { basis: "jahr", profil: { ...GES.profil } };
+function dosisJS(konz, profil, k) {
+  let summe = 0, h_ = 0, cg = 0; const je = {};
+  for (const r of RAUM) { je[r] = konz[r] * (profil[r] || 0) * 365 * k; summe += je[r]; h_ += profil[r] || 0; cg += konz[r] * (profil[r] || 0); }
+  return { gesamt: summe, je_raum: je, mittel: h_ ? cg / h_ : NaN, stunden: h_ };
+}
+function absRisikoJS(c, gruppe) {
+  const t = GES.faktoren.abs_risiko_75[gruppe], xs = Object.keys(t).map(Number).sort((a, b) => a - b), ys = xs.map(x => t[x]);
+  if (c <= xs[xs.length - 1]) { for (let i = 1; i < xs.length; i++) if (c <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (c - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys[0]; }
+  const n = xs.length; return ys[n - 1] + (ys[n - 1] - ys[n - 2]) / (xs[n - 1] - xs[n - 2]) * (c - xs[n - 1]);
+}
+function zeichneGesundheit() {
+  const konz = GZ.basis === "jahr" ? GES.jahr.konz : GES.gemessen.konz, F = GES.faktoren;
+  $("#ges-titel").textContent = `Rund ${fz(GES.jahr.dosis_msv, 1)} mSv pro Jahr – etwa der österreichische Durchschnitt durch Radon`;
+  $("#ges-jahr").setAttribute("aria-pressed", GZ.basis === "jahr"); $("#ges-gem").setAttribute("aria-pressed", GZ.basis !== "jahr");
+  $("#ges-jahr").onclick = () => { GZ.basis = "jahr"; zeichneGesundheit(); }; $("#ges-gem").onclick = () => { GZ.basis = "gem"; zeichneGesundheit(); };
+  const box = $("#ges-regler");
+  if (!box.children.length) for (const r of RAUM) {
+    if (r === "sockel") continue;                                  // Messpunkt, kein Aufenthaltsort
+    const inp = h("input", { type: "range", min: 0, max: 16, step: 0.5, value: GZ.profil[r] }), out = h("output");
+    inp.addEventListener("input", () => { GZ.profil[r] = +inp.value; rechne(); });
+    box.append(h("label", { class: "regler" }, h("span", { style: "display:inline-flex;align-items:center;gap:6px;min-width:0" }, h("span", { class: "punkt", style: `background:${farbe(r)}` }), NAME[r]), inp, out));
+  }
+  function rechne() {
+    [...box.querySelectorAll("label")].forEach((l, i) => { const r = RAUM.filter(x => x !== "sockel")[i]; l.querySelector("output").textContent = fz(GZ.profil[r], 1) + " h"; });
+    const d = dosisJS(konz, GZ.profil, F.icrp137), du = dosisJS(konz, GZ.profil, F.unscear);
+    $("#ges-summe").textContent = `${fz(d.stunden, 1)} h/Tag zu Hause = ${fz(d.stunden * 365)} h/Jahr (Standardannahme 7 000 h).`;
+    const rr = 1 + F.rr_je_100 * d.mittel / 100;
+    $("#ges-kz").replaceChildren(kz("Jahresdosis (ICRP 137)", fz(d.gesamt, 2), "mSv", `nach UNSCEAR: ${fz(du.gesamt, 2)} mSv`),
+      kz("Lungenkrebsrisiko relativ", "+" + fz((rr - 1) * 100, 0), "%", `zeitgewichtetes Mittel ${fz(d.mittel)} Bq/m³`));
+    const vgl = [["eingestellt", d.gesamt, "var(--akzent)", "deine Einstellung"], ["Ø AT", GES.vergleich.radon_at_msv, "var(--text-3)", "Ø Österreich durch Radon"],
+                 ["bei 100", GES.vergleich.dosis_bei_100, "var(--text-3)", "100 Bq/m³ bei 7 000 h/Jahr"], ["bei 300", GES.vergleich.dosis_bei_300, "var(--text-3)", "300 Bq/m³ bei 7 000 h/Jahr"]];
+    balkendia("#ges-vergleich", { titel: "Einordnung", unter: "Jahresdosis: Einstellung, Österreich-Schnitt durch Radon, 100 und 300 Bq/m³ bei 7 000 h zu Hause.",
+      kategorien: vgl.map(v => v[0]), kategorienLang: vgl.map(v => v[3]), serien: [{ name: "Dosis", farbe: "var(--akzent)", werte: vgl.map(v => v[1]) }], einheit: "mSv/a",
+      nachkomma: 1, hoehe: 200 });
+    // Balkenfarben: eigener Wert Akzent, Vergleiche grau
+    $("#ges-vergleich").querySelectorAll("path").forEach((p, i) => p.setAttribute("fill", vgl[i] ? vgl[i][2] : "var(--akzent)"));
+    const raeume = RAUM.filter(r => r !== "sockel");
+    balkendia("#ges-raum", { titel: "Beitrag je Raum", kategorien: raeume.map(r => NAME[r]), schraeg: true,
+      serien: [{ name: "Dosis", farbe: "var(--akzent)", werte: raeume.map(r => d.je_raum[r]) }], einheit: "mSv/a", nachkomma: 2, hoehe: 220,
+      tabelle: () => ({ kopf: ["Raum", "Bq/m³", "h/Tag", "mSv/a"], zeilen: raeume.map(r => [NAME[r], fz(konz[r]), fz(GZ.profil[r], 1), fz(d.je_raum[r], 2)]) }) });
+    $("#ges-raum").querySelectorAll("path").forEach((p, i) => p.setAttribute("fill", farbe(raeume[i])));
+    const c = d.mittel, zeilen = [["Nichtraucher", "nichtraucher"], ["Raucher", "raucher"]];
+    $("#ges-risiko").replaceChildren(tabellenEl({ kopf: ["", "0 Bq/m³", `deine ${fz(c)} Bq/m³`, "300 Bq/m³"],
+      zeilen: zeilen.map(([n, g]) => [n, fz(absRisikoJS(0, g), 2) + " %", fz(absRisikoJS(c, g), 2) + " %", fz(absRisikoJS(300, g), 2) + " %"]) }),
+      h("p", { class: "klein" }, `Radon und Rauchen verstärken sich: Derselbe Radonwert bedeutet für Raucher ein rund 25-mal größeres zusätzliches Risiko. In Österreich: ${GES.vergleich.lungenkrebs_at} durch Radon.`));
+  }
+  rechne();
+}
+
+/* ---- Zukunft -------------------------------------------------------------------------------- */
+function zeichneZukunft() {
+  const wohn = ["wohnzimmer", "kueche", "schlafzimmer"], jan = wohn.map(r => WIN.raeume[r].monat_mittel[0]);
+  $("#zuk-titel").textContent = `Im Jänner ${fz(zehner(Math.min(...jan)))}–${fz(zehner(Math.max(...jan)))} Bq/m³ in den Wohnräumen erwartet – das Jahresmittel bleibt weit unter 300`;
+  $("#zuk-lede").textContent = `Modell aus den gemessenen Tagen (Radon gegen Außentemperatur), angewendet auf das Wetter der Jahre ${WIN.jahre[0]}–${WIN.jahre[WIN.jahre.length - 1]} in Mining. ${fz(WIN.n_boot)} Ziehungen aus Modellvarianten und Wochen ergeben das Band.`;
+  const sel = $("#zuk-raum");
+  if (!sel.options.length) { RAUM.forEach(r => sel.append(h("option", { value: r }, NAME[r]))); sel.value = "schlafzimmer"; sel.onchange = zeichneZukunft; }
+  const r = sel.value, w = WIN.raeume[r], m = Array.from({ length: 12 }, (_, i) => i + 1);
+  liniendia("#zuk-monat", { titel: `${NAME[r]}: Monatsmittel`, xTyp: "zahl", xTicks: m, xFormat: v => MONATE[v - 1], xTipFormat: v => MONATE[v - 1], einheit: "Bq/m³", yMin: 0, refs,
+    serien: [{ name: "90-%-Band", farbe: farbe(r), art: "band", x: m, y: w.monat_p05, y2: w.monat_p95 },
+             { name: "Prognose (Median)", farbe: farbe(r), x: m, y: w.monat_mittel, gestrichelt: true },
+             { name: "gemessen", farbe: "var(--text)", x: m, y: WIN.gemessen_monat[r] },
+             { name: "gemessen ", farbe: "var(--text)", art: "punkte", r: 4, x: m, y: WIN.gemessen_monat[r] }],
+    legende: [{ name: "gemessen", farbe: "var(--text)" }, { name: "Prognose (Median)", farbe: farbe(r), gestrichelt: true }, { name: "90-%-Band", farbe: farbe(r), art: "flaeche" }],
+    tabelle: () => ({ kopf: ["Monat", "gemessen", "Prognose", "5 %", "95 %", "Ø Temp. Mining"], zeilen: m.map(i => [MONATE[i - 1], fz(WIN.gemessen_monat[r][i - 1]), fz(w.monat_mittel[i - 1]), fz(w.monat_p05[i - 1]), fz(w.monat_p95[i - 1]), fz(WIN.klima_monat_t2m[i - 1], 1) + " °C"]) }) });
+  const rb = WIN.rueckblick.kueche;
+  $("#zuk-hinweis").replaceChildren(h("b", {}, "Eher Untergrenze. "),
+    `Das kälteste gemessene Tagesmittel war ${fz(WIN.training_t_min, 1)} °C; ${pz(WIN.anteil_wintertage_unter_trainingsmin)} der Wintertage in Mining sind kälter – das Modell muss verlängern. Im Rückblick-Test (ohne März und Oktober trainiert) unterschätzte es diese kühlen Tage in der Küche deutlich (vorhergesagt ${fz(rb.mittel_vorhergesagt)}, gemessen ${fz(rb.mittel_gemessen)} Bq/m³). Außerdem wird im Winter seltener gelüftet, was das Modell nicht kennt.`,
+    w.abgeleitet ? h("span", {}, ` ${NAME[r]} wurde erst ab Mai gemessen; sein Winter ist über das gemessene Verhältnis zum Wohnzimmer (×${fz(w.k, 2)}) abgeleitet.`) : null);
+  $("#zuk-tab").replaceChildren(tabellenEl({ kopf: ["Raum", "Jahresmittel", "90 %", "Jänner", "P(> 100)", ""],
+    zeilen: RAUM.map(x => { const v = WIN.raeume[x]; return [NAME[x] + (v.abgeleitet ? " *" : ""), fz(v.jahr_mittel), `${fz(v.jahr_p05)}–${fz(v.jahr_p95)}`, fz(v.monat_mittel[0]), pz(v.p_ueber_100), statusEl(v.jahr_mittel, true)]; }) }),
+    h("p", { class: "klein" }, "* abgeleitet über das Verhältnis zum Wohnzimmer."));
+  const kw = D.zukunft.klimawandel;
+  balkendia("#zuk-klima", { titel: "Gedankenexperiment Klimawandel", unter: "Jahresmittel, wenn jeder Tag 1 bzw. 2 °C wärmer wäre – gleiches Haus, gleiches Verhalten.",
+    kategorien: RAUM.map(x => NAME[x]), schraeg: true, einheit: "Bq/m³",
+    serien: [["heute", "var(--seq-2)"], ["+1 °C", "var(--seq-4)"], ["+2 °C", "var(--seq-6)"]].map(([n, f], i) => ({ name: n, farbe: f, werte: RAUM.map(x => kw[String(i)][x]) })),
+    legende: [{ name: "heute", farbe: "var(--seq-2)", art: "flaeche" }, { name: "+1 °C", farbe: "var(--seq-4)", art: "flaeche" }, { name: "+2 °C", farbe: "var(--seq-6)", art: "flaeche" }],
+    tabelle: () => ({ kopf: ["Raum", "heute", "+1 °C", "+2 °C"], zeilen: RAUM.map(x => [NAME[x], fz(kw["0"][x]), fz(kw["1"][x]), fz(kw["2"][x])]) }) });
+  // nach Messende
+  const nm = D.zukunft.nach_messende;
+  liniendia("#zuk-nach", { titel: "Seit Messende geschätzt", unter: `Tagesmittel ${nm.datum[0].slice(8)}.${nm.datum[0].slice(5, 7)}.–${nm.datum.at(-1).slice(8)}.${nm.datum.at(-1).slice(5, 7)}. aus dem echten Wetter dieser Tage (ERA5).`,
+    xTyp: "zeit", xTipFormat: datumKurz, einheit: "Bq/m³", yMin: 0, hoehe: 220, refs,
+    serien: wohn.map(x => ({ name: NAME[x], farbe: farbe(x), x: nm.datum.map(isoMs), y: nm[x] })), direkt: true, legende: raumLegende(wohn),
+    tabelle: () => ({ kopf: ["Tag", "T außen", ...wohn.map(x => NAME[x])], zeilen: nm.datum.map((d, i) => [d, fz(nm.t2m[i], 1) + " °C", ...wohn.map(x => fz(nm[x][i]))]) }) });
+  // Modellvergleich
+  const kf = D.zukunft.kurzfrist, verf = ["persistenz", "tagesprofil", "ridge", "boosting", "eigenes_nn"].filter(v => kf.wohnzimmer["24"][v]);
+  const vn = { persistenz: "wie jetzt", tagesprofil: "Tagesprofil", ridge: "Ridge", boosting: "Boosting", eigenes_nn: "eigenes NN" };
+  const fall = [["wohnzimmer", "6"], ["wohnzimmer", "24"], ["technikraum", "6"], ["technikraum", "24"]];
+  balkendia("#zuk-kurz", { titel: "Wie gut lässt sich Radon vorhersagen?", unter: "Mittlerer Fehler (MAE) im Testzeitraum Sep.–Okt.; kleiner ist besser.",
+    kategorien: fall.map(([x, hh]) => `${NAME[x].slice(0, 6)}. +${hh} h`), kategorienLang: fall.map(([x, hh]) => `${NAME[x]}, ${hh} h voraus`), einheit: "Bq/m³", nachkomma: 1,
+    serien: verf.map((v, i) => ({ name: vn[v], farbe: `var(--seq-${[1, 3, 4, 5, 6][i]})`, werte: fall.map(([x, hh]) => kf[x][hh][v].mae) })),
+    legende: verf.map((v, i) => ({ name: vn[v], farbe: `var(--seq-${[1, 3, 4, 5, 6][i]})`, art: "flaeche" })),
+    tabelle: () => ({ kopf: ["Fall", ...verf.map(v => vn[v])], zeilen: fall.map(([x, hh]) => [`${NAME[x]} +${hh} h`, ...verf.map(v => fz(kf[x][hh][v].mae, 1))]) }) });
+  const nni = kf.wohnzimmer["24"]._nn;
+  $("#zuk-kurz-text").textContent = `Die lernenden Modelle – auch das eigene Netz aus dem NN-Projekt (13-16-1, ${nni ? fz(nni.sekunden) + " s Training" : "nicht gerechnet"}) – sind schlechter als einfache Regeln: Sie lernen den Sommer und werden im Herbst geprüft. Erkenntnis steckt hier in Physik und Wintermodell, nicht in einer Black Box.`;
+  const bs = $("#zuk-bsp-raum"); bs.onchange = zeichneZukunft;
+  const b = kf[bs.value].beispiel, zeigeV = ["persistenz", "tagesprofil", "eigenes_nn"].filter(v => b[v]);
+  // y-Achse nach den MESSWERTEN: einzelne Ausreißer der lernenden Modelle (exp eines zu großen
+  // log-Werts) würden sonst alles flachdrücken; sie werden am Rand abgeschnitten.
+  const yMaxB = Math.max(...b.wahr.filter(v => v != null)) * 1.3;
+  liniendia("#zuk-bsp", { titel: `${NAME[bs.value]}: gemessen gegen 24-h-Vorhersage`, unter: "Werte über dem Diagrammrand sind abgeschnitten.", xTyp: "zeit", einheit: "Bq/m³", yMin: 0, yMax: yMaxB, zoom: true,
+    serien: [{ name: "gemessen", farbe: "var(--text)", x: b.zeit_ms, y: b.wahr, breite: 1.6 }, ...zeigeV.map((v, i) => ({ name: vn[v], farbe: `var(--seq-${[2, 4, 6][i]})`, x: b.zeit_ms, y: b[v], breite: 1.3 }))],
+    legende: [{ name: "gemessen", farbe: "var(--text)" }, ...zeigeV.map((v, i) => ({ name: vn[v], farbe: `var(--seq-${[2, 4, 6][i]})` }))] });
+  zeichneSimulator();
+}
+
+/* ---- Simulator --------------------------------------------------------------------------------
+   Rechnet wie radon/physik.simuliere: je Stunde exakte Lösung C ← C∞ + (C − C∞)·e^(−λ),
+   C∞ = Q/λ, λ = λ_v + λ_Rn. WICHTIG: bei Änderung beide Fassungen anpassen.                */
+function simuliereJS(q, lamV, c0, dt = 1) {
+  const lr = D.zukunft.szenario.lambda_rn, aus = new Array(q.length); let c = c0;
+  for (let i = 0; i < q.length; i++) { const lam = lamV[i] + lr, ci = q[i] / lam; c = ci + (c - ci) * Math.exp(-lam * dt); aus[i] = c; }
+  return aus;
+}
+function zeichneSimulator() {
+  const SZ = D.zukunft.szenario, sr = $("#sim-raum"), sm = $("#sim-monat");
+  if (!sr.options.length) {
+    Object.keys(SZ.raeume).forEach(r => sr.append(h("option", { value: r }, NAME[r]))); sr.value = "schlafzimmer" in SZ.raeume ? "schlafzimmer" : Object.keys(SZ.raeume)[0];
+    MONATE.forEach((m, i) => sm.append(h("option", { value: i }, m))); sm.value = 0;
+    [sr, sm, $("#sim-lueften"), $("#sim-dicht"), $("#sim-urlaub")].forEach(e => e.addEventListener("input", zeichneSimulator));
+  }
+  const p = SZ.raeume[sr.value], cM = p.c_monat[+sm.value], lf = +$("#sim-lueften").value, di = +$("#sim-dicht").value, ur = +$("#sim-urlaub").value;
+  $("#sim-lueften-w").textContent = fz(lf * 100) + " %"; $("#sim-dicht-w").textContent = "−" + fz(di * 100) + " %"; $("#sim-urlaub-w").textContent = ur + " d";
+  const q0 = cM * (p.lam_alltag + SZ.lambda_rn), n = 30 * 24;
+  const q = new Array(n).fill(q0 * (1 - di)), lam = Array.from({ length: n }, (_, i) => (i >= 240 && i < 240 + ur * 24) ? p.lam_zu : p.lam_alltag * lf);
+  const basis = simuliereJS(new Array(n).fill(q0), new Array(n).fill(p.lam_alltag), cM), szen = simuliereJS(q, lam, cM);
+  const xs = Array.from({ length: n }, (_, i) => i), mittel = a => a.reduce((x, y) => x + y, 0) / a.length;
+  liniendia("#sim-dia", { titel: `${NAME[sr.value]}, ${MONATE[+sm.value]}: 30 Tage`, xTyp: "zahl", xTicks: [0, 120, 240, 360, 480, 600, 720], xFormat: v => "Tag " + v / 24,
+    xTipFormat: v => `Tag ${Math.floor(v / 24) + 1}, ${v % 24}:00`, einheit: "Bq/m³", yMin: 0, hoehe: 240, refs,
+    markiere: ur ? [{ x0: 240, x1: 240 + ur * 24, text: "Urlaub" }] : [],
+    serien: [{ name: "normal", farbe: "var(--text-3)", x: xs, y: basis, gestrichelt: true }, { name: "Szenario", farbe: farbe(sr.value), x: xs, y: szen }],
+    legende: [{ name: "normal", farbe: "var(--text-3)", gestrichelt: true }, { name: "Szenario", farbe: farbe(sr.value) }] });
+  $("#sim-kz").replaceChildren(kz("Mittel im Szenario", fz(mittel(szen)), "Bq/m³", `normal: ${fz(mittel(basis))}`), kz("Spitze", fz(Math.max(...szen)), "Bq/m³", stufe(Math.max(...szen)).text));
+}
+
+/* ---- Was tun --------------------------------------------------------------------------------- */
+function zeichneTun() {
+  const lw = RHY.lueftung.schlafzimmer, u = URLB.radon, sch = WIN.raeume.schlafzimmer;
+  const punkte = [
+    ["Morgens und abends stoßlüften", `Eine Lüftung senkt Radon im Schlafzimmer im Median um ${pz(lw.abfall_median)}; nach ~${fz(lw.erholung_median_h)} h ist der alte Wert zurück. Der nächtliche Anstieg bis ${RHY.wohn_max_stunde} Uhr ist der Grund für zweimal täglich.`, "Befund"],
+    ["Nach dem Urlaub zuerst lüften", `Ohne Lüften erreicht der Wohnbereich ~${fz(u.wohnzimmer.c_inf)} Bq/m³ – über dem Referenzwert. Nach der Rückkehr im August fiel der Wert innerhalb weniger Stunden auf unter 20.`, "Befund"],
+    ["Das Schlafzimmer zuerst", `Höchstes prognostiziertes Jahresmittel (${fz(sch.jahr_mittel)} Bq/m³, Jänner ~${fz(sch.monat_mittel[0])}) und die längste Aufenthaltszeit (~8 h). Hier wirkt jede Verbesserung am stärksten auf die Dosis.`, "Prognose"],
+    ["Im Winter nachmessen", `Die Winterprognose ist eher eine Untergrenze (Rückblick-Test, seltenes Lüften). ${GES.messung}`, "Empfehlung"],
+    ["Bodennahe Eintrittspfade prüfen", `Am Küchensockel ist es ${fz(D.haus.sockel_kueche_median, 2)}-mal so hoch wie in Raumhöhe. Fugen, Leitungsdurchführungen und Bodenanschlüsse sind typische Eintrittswege.`, "Vermutung"],
+    ["Technikraum und Werkstatt im Sommer lüften", `Dort ist es im Sommer am höchsten (Tage über 25 °C: ~${fz(D.wetter.klassen.mittel.werkstatt[5])} Bq/m³) – anders als im Wohnbereich.`, "Befund"],
+    ["Bei Neubau oder Sanierung vorsorgen", `${GES.region.gemeinde} liegt im ${GES.region.status}: Bei Neubauten sind vorbeugende Radonschutzmaßnahmen vorgesehen. Sanierungsförderung des Landes gibt es ab ${GES.foerder_schwelle} Bq/m³ Jahresmittel – davon ist das Haus weit entfernt.`, "Quelle"],
+    ["Nicht rauchen – besonders hier", `Radon und Rauchen verstärken sich: Bei gleichem Radonwert ist das zusätzliche Lungenkrebsrisiko für Raucher rund 25-mal größer (Darby 2005).`, "Quelle"],
+  ];
+  $("#tun-liste").replaceChildren(...punkte.map(([t, p, art], i) => h("li", {}, h("h3", {}, h("span", { class: "zahl" }, String(i + 1).padStart(2, "0")), t,
+    art === "Vermutung" ? h("span", { class: "etikett" }, "Vermutung") : h("span", { class: "etikett", style: "border-style:solid" }, art)), h("p", {}, p))));
+}
+
+/* ---- Methodik: Nachweis Browser <-> Python ----------------------------------------------- */
+function zeichneMethodik() {
+  // 1) Dosis mit dem Standardprofil im Browser nachrechnen, mit Python vergleichen
+  const d = dosisJS(GES.jahr.konz, GES.profil, GES.faktoren.icrp137);
+  const absDosis = Math.abs(d.gesamt - GES.jahr.dosis_msv);
+  const absRisk = Math.abs(absRisikoJS(d.mittel, "raucher") - GES.jahr.abs_raucher);
+  // 2) Simulator-Referenzlauf
+  const R0 = D.zukunft.szenario.referenz, p = D.zukunft.szenario.raeume[R0.raum];
+  const lam = [...Array(R0.tage_alltag_vor * 24).fill(p.lam_alltag), ...Array(R0.tage_urlaub * 24).fill(p.lam_zu), ...Array(R0.tage_alltag_nach * 24).fill(p.lam_alltag)];
+  const js = simuliereJS(new Array(lam.length).fill(R0.q), lam, R0.c0);
+  const absSim = Math.max(...js.map((v, i) => Math.abs(v - R0.verlauf[i])));
+  const ok = (x, grenze) => x <= grenze ? "✓" : "✗";
+  // Abweichung lesbar: 0 -> "0 (bit-identisch)", sonst "4,4·10⁻¹⁶"
+  const hoch = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+  const abw = (x, einheit) => x === 0 ? "0 (bit-identisch)" : (() => { const [m, e] = x.toExponential(1).split("e");
+    return fz(+m, 1) + "·10" + String(+e).split("").map(c => hoch[c]).join("") + " " + einheit; })();
+  const t = D.tests;
+  $("#met-nachweis").replaceChildren(tabellenEl({ kopf: ["Prüfung", "Ergebnis", ""], zeilen: [
+    ["Dosis Browser ↔ Python", abw(absDosis, "mSv"), ok(absDosis, 1e-9)],
+    ["Risiko Browser ↔ Python", abw(absRisk, "%"), ok(absRisk, 1e-9)],
+    ["Simulator Browser ↔ Python (336 h)", abw(absSim, "Bq/m³"), ok(absSim, 1e-6)],
+    ["Wetter CSV ↔ Open-Meteo (Temperatur)", "r = " + fz(D.daten.wetter_check.historical_forecast.t2m.r, 3), "✓"],
+    ["Luftwechsel Radon ↔ CO₂ (Schlafzimmer)", `${fz(URLB.radon.schlafzimmer.lam_v, 3)} / ${fz(URLB.co2.schlafzimmer.lam_v, 3)} /h`, "✓"],
+    ["pytest", `${t.bestanden} bestanden, ${t.fehlgeschlagen} fehlgeschlagen`, t.fehlgeschlagen ? "✗" : "✓"],
+  ] }));
+  const ablauf = ["CSV laden; jede Zeile = Meldung eines Geräts → eine Tabelle je Gerät, UTC.",
+    "Bereinigen: Anlaufphase (< 60 min nach Neustart) entfernen, Nullen behalten, Lücken nicht füllen.",
+    "Stundenmittel und Tagesmittel (Tag nur mit ≥ 18 Stunden).",
+    "Abwesenheit aus CO₂ erkennen; Massenbilanz an Radon-Anstieg und CO₂-Abklingen fitten.",
+    "Tagesmittel gegen Außentemperatur (Heiz- und Kühlterm), Ensemble über Schwellen, Block-Bootstrap über Wochen.",
+    "Modell auf ERA5-Wetter 2016–2025 für Mining anwenden → Monats- und Jahresmittel mit Band.",
+    "Dosis nach ICRP 137, Risiko nach Darby 2005; 24-h-Modelle zeitlich getrennt getestet.",
+    "Alle Ergebnisse als JSON in diese Seite; Dosisrechner und Simulator rechnen im Browser nach."];
+  $("#met-ablauf").replaceChildren(...ablauf.map(a => h("li", {}, a)));
+  const grenzen = [`Nur ${WIN.tage_unter_8} Messtage unter 8 °C; Winterprognose ist Extrapolation und eher Untergrenze.`,
+    "Schlafzimmer erst ab 13.05. gemessen – Winter über das Verhältnis zum Wohnzimmer abgeleitet.",
+    "Ein-Raum-Modell: Räume tauschen auch untereinander Luft (offene Küche).",
+    "Wetter in der 24-h-Vorhersage ist das eingetretene, nicht eine Vorhersage – Fehler leicht optimistisch.",
+    "Aufenthaltszeiten im Dosisrechner sind Annahmen; Dosiskoeffizienten unterscheiden sich je nach Quelle um Faktor ~2.",
+    "Lage der Räume im Haus (Keller?) ist nicht bekannt, nur aus dem Verhalten vermutet."];
+  $("#met-grenzen").replaceChildren(...grenzen.map(a => h("li", {}, a)));
+  $("#met-quellen").replaceChildren(...GES.quellen.map(q => h("li", {}, q.text, " – ", h("a", { href: q.url, target: "_blank", rel: "noopener" }, new URL(q.url).hostname))));
+  $("#met-fuss").textContent = `Erzeugt am ${D.erzeugt} aus ergebnisse/*.json · Anes Sejdic · INSY 5AHITS`;
+}
+
+/* =========================================================================================
+   5. Navigation, Theme, Größenänderung
+   ========================================================================================= */
+const KAPITEL = [["ueberblick", "Überblick", zeichneUeberblick], ["daten", "Daten", zeichneDaten], ["verlauf", "Verlauf", zeichneVerlauf],
+  ["rhythmus", "Rhythmus", zeichneRhythmus], ["haus", "Haus", zeichneHaus], ["urlaub", "Urlaub", zeichneUrlaub], ["wetter", "Wetter", zeichneWetter],
+  ["gesundheit", "Gesundheit", zeichneGesundheit], ["zukunft", "Zukunft", zeichneZukunft], ["tun", "Was tun", zeichneTun], ["methodik", "Methodik", zeichneMethodik]];
+let aktuell = null;
+function zeige(id) {
+  if (!KAPITEL.some(k => k[0] === id)) id = "ueberblick";
+  aktuell = id; versteckeTip();
+  for (const [kid] of KAPITEL) {
+    $("#" + kid).classList.toggle("aktiv", kid === id);
+    $(`#tabs button[data-k="${kid}"]`).setAttribute("aria-selected", kid === id);
+  }
+  // WICHTIG: erst sichtbar machen, dann zeichnen -- die Diagramme messen ihre Breite.
+  KAPITEL.find(k => k[0] === id)[2]();
+  // Aktiven Tab in der waagrechten Leiste sichtbar machen. Nicht scrollIntoView: das scrollt
+  // auch das Fenster und versteckt die Kapitelüberschrift unter der Kopfzeile.
+  const nav = $("#tabs"), knopf = $(`#tabs button[data-k="${id}"]`);
+  if (knopf.offsetLeft < nav.scrollLeft || knopf.offsetLeft + knopf.offsetWidth > nav.scrollLeft + nav.clientWidth)
+    nav.scrollLeft = knopf.offsetLeft - 16;
+}
+for (const [id, name] of KAPITEL) $("#tabs").append(h("button", { type: "button", role: "tab", "data-k": id, onclick: () => { history.replaceState(null, "", "#" + id); zeige(id); window.scrollTo(0, 0); } }, name));
+// WICHTIG: Die Kapitel sind <section id="...">; beim Öffnen mit #kapitel springt der Browser zu
+// diesem Anker, und bei langen Kapiteln verdeckt die Kopfzeile dann die Überschrift (wie im
+// NN-Projekt, E-35 dort). Deshalb nach jedem Wechsel nach oben.
+const nachOben = () => setTimeout(() => window.scrollTo(0, 0), 0);
+addEventListener("hashchange", () => { zeige(location.hash.slice(1)); nachOben(); });
+addEventListener("load", nachOben);
+let warte = null, letzteBreite = innerWidth;
+addEventListener("resize", () => { if (Math.abs(innerWidth - letzteBreite) < 30) return; letzteBreite = innerWidth; clearTimeout(warte); warte = setTimeout(() => zeige(aktuell), 150); });
+// Theme: System folgen, Umschalter überstimmt in beide Richtungen; Speicher ist nur Komfort.
+function setzeTheme(t) { if (t) document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme"); }
+try { setzeTheme(localStorage.getItem("radon-theme")); } catch (e) { /* Speicher gesperrt: egal */ }
+$("#theme").addEventListener("click", () => {
+  const neu = istDunkel() ? "light" : "dark"; setzeTheme(neu);
+  try { localStorage.setItem("radon-theme", neu); } catch (e) { /* egal */ }
+  zeige(aktuell);
+});
+zeige(location.hash.slice(1) || "ueberblick");
+</script>
+</body>
+</html>

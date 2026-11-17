@@ -693,6 +693,26 @@ Build-Schritt nötig, kein zweites Repo, kein Actions-Workflow. Adresse: https:/
 **Verworfen:** zwei getrennte Repos für zwei Pages-Seiten (doppelte Pflege); `gh-pages`-Branch
 (Dateien lägen doppelt).
 
+## 2026-11-17 — Zweites Projekt im selben Repo
+
+### E-41: Git-Wurzel eine Ebene höher, Projekt als Unterordner
+
+**Entscheidung (User, Radon-Projekt P-01):** Das Radon-Projekt kommt in dasselbe Repo
+`5AHITS_INSY`. Dafür wurde `.git` von `Neuronales Netz/` nach `INSY/` verschoben; Git erkennt alle
+Dateien als Umbenennung nach `Neuronales Netz/…`, Inhalte unverändert, Historie bleibt erhalten.
+Nach oben gewandert: `.gitattributes`, `.nojekyll` und die Pages-Startseite `index.html`, die jetzt
+beide Projekte verlinkt. Die `.gitignore` dieses Projekts bleibt hier und gilt weiter für diesen
+Ordner; eine zweite `.gitignore` an der Wurzel schließt `.claude/` und Python-Caches aus.
+
+**Folge:** Die Pages-Adressen dieses Projekts lauten jetzt
+`https://anes7374.github.io/5AHITS_INSY/Neuronales%20Netz/visualisierung/` usw.; die Startseite
+(`/5AHITS_INSY/`) bleibt gleich. Links in `README.md` angepasst. Ältere Einträge (E-40, P-17)
+beschreiben den damaligen Stand und bleiben unverändert.
+
+**Verworfen:** Ordner umbenennen (`neuronales-netz/`, ohne Leerzeichen) — schönere Adresse, aber
+der Ordner ist der geöffnete Arbeitsbereich und wird in allen Protokollen so genannt; eigenes Repo
+für Radon — Wahl des Users war das bestehende Repo.
+
 ---
 
 ## Offene Punkte / noch zu entscheiden
