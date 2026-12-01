@@ -362,6 +362,42 @@ läuft dafür in einem 390 px breiten iframe und meldet ihre Breite per `postMes
 **Ergebnis:** 11/11 Kapitel ohne JS-Fehler, kein Überlauf bei 390 px, Sichtprüfung hell, dunkel
 und Handy per Screenshot.
 
+## 2026-11-17 — Gemeinsames Design-System
+
+### E-14: Gestaltung "technischer Bericht" für alle INSY-Seiten, Wiederholungen gekürzt
+
+**Anlass (User, P-02):** Das Design wirkte "zu generisch und zu sehr nach KI"; gewünscht ist ein
+einheitliches, professionelles, cleanes Design, das auch für alle künftigen Projekte gilt, und
+weniger unnötiger Inhalt.
+
+**Entscheidungen des Users:** Richtung "technischer Bericht" (aus drei Vorschlägen: Bericht,
+Datenjournalismus, Dashboard); kürzen nur "Wiederholungen"; umsetzen auch im NN-Projekt.
+
+**Umsetzung:**
+- Neues Verzeichnis `../design/` mit `bericht.css` (Token hell/dunkel, Kopfzeile, Abschnitte,
+  Blöcke, Kennzahlen, Abbildungen, Tabellen, Bedienelemente, Status) und `DESIGN-SYSTEM.md`.
+  Die Exportskripte beider Projekte setzen das CSS in die Einzeldatei ein (Platzhalter), die
+  Startseite bindet es per `<link>` ein — eine Quelle für alle Seiten.
+- Radon-Seite: Karten → Blöcke mit Haarlinie; Abschnitte nummeriert mit Kernaussage darunter;
+  Diagrammtitel → Beschriftung "Abb. n.m" unter der Abbildung (automatisch nummeriert);
+  Kennzahl-Kacheln → Kennzahlenreihe; Raumkacheln im Überblick → Tabelle mit Mini-Skala;
+  Pillen/Kreis-Symbole → eckige Knöpfe, Farbquadrate, `.b-marke`.
+- Gekürzt: Massenbilanz-Fits 7 → 3 Räume, Streudiagramme 6 → 2, Empfehlungen 8 → 5,
+  Diagramm "seit Messende" entfernt (Werte aller Räume bleiben in den Tabellen).
+
+**Fehler gefunden und behoben:** Der Kopfkommentar von `bericht.css` erwähnte den Platzhalter
+samt Stern-Schrägstrich; das beendete den Kommentar, der Rest wurde als CSS gelesen und
+verschluckte die Token → Seite in Times ohne Layout. Kommentar umformuliert, `WICHTIG:`-Hinweis
+in der Datei und in DESIGN-SYSTEM.md. Außerdem wurden die Regler im Dosisrechner noch mit der
+alten Klasse erzeugt (4 px Überlauf auf 390 px).
+
+**Geprüft:** pruefen.py 11/11 Abschnitte ohne JS-Fehler, kein Überlauf bei 390 px;
+Sichtprüfung hell/dunkel.
+
+**Verworfen:** Datenjournalismus-Stil (eine lange Scroll-Seite — erzählt stärker, passt aber
+schlechter zu einer Abgabe); Dashboard-Stil (Software-Oberfläche statt Bericht); Design-System
+als claude.ai-Artifact (die Seiten müssen offline aus dem Repo laufen).
+
 ---
 
 ## Offene Punkte

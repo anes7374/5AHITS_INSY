@@ -245,3 +245,12 @@ der README. Adresse: https://anes7374.github.io/5AHITS_INSY/ E-40.
 
 **Ergebnis:** Git-Wurzel nach `INSY/` verschoben, dieses Projekt liegt jetzt im Unterordner
 `Neuronales Netz/`. Startseite verlinkt beide Projekte, README-Links angepasst. E-41.
+
+---
+
+## P-19 · 17.11.2026 · Einheitliches Design für alle Projekte
+
+**Prompt (gekürzt, aus dem Radon-Projekt, dort P-03):** Design zu generisch; einheitliches,
+professionelles Design für alle Projekte, auch dieses.
+
+**Ergebnis:** Visualisierung auf `../design/bericht.css` umgestellt, Logik unverändert. E-42.

@@ -8,7 +8,8 @@
   models/7seg.json und models/xor.json sowie Referenzwerte aus Python, C und TensorFlow.
 
   Aufbau dieser Datei:
-    <style>   Design-Tokens (Farben/Schriften, hell + dunkel), danach Layout und Komponenten
+    <style>   1. gemeinsames Design-System design/bericht.css (Exportskript setzt es ein)
+              2. Projekt-CSS: Aliase auf die Design-Token, Projektfarben, Komponenten
     <body>    Kopfzeile mit fünf Bereichen (.group: Decoder, Zeichnen, So rechnet es, Training,
               Ergebnisse); jeder Bereich enthält ein oder mehrere Kapitel (<section>), von denen
               immer genau eines sichtbar ist (goTo/setupNav). Inhalte füllt das JavaScript.
@@ -22,129 +23,88 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Neuronaler 7-Segment-Decoder</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>/*__BERICHT_CSS__*/</style>
 <style>
-/* Layout: Labor-Werkbank -- oben Eingabe | Netzgraph | Anzeige als Arbeitsfläche,
-   darunter die Kapitel wie ein Messprotokoll. Die LED-Anzeige ist das eine kräftige Element:
-   Neuronen "leuchten" in derselben LED-Farbe wie die Segmente (Aktivierung 0..1).
-   Vorzeichenbehaftete Größen (Gewichte, z, Gradienten) nutzen ein Teal/Magenta-Paar. */
+/* Gestaltung: gemeinsames Design-System "technischer Bericht" (design/DESIGN-SYSTEM.md,
+   E-42 in CLAUDE.md). Hier nur Aliase auf dessen Token und die Farben mit BEDEUTUNG:
+   LED-Orange = Aktivierung (die Anzeige ist ein Gerät, keine Dekoration), Teal/Magenta =
+   Vorzeichen von Gewichten/Gradienten, ok/bad/warn = Prüfergebnis. */
 :root {
-  --paper: #f5f6f8;
-  --panel: #ffffff;
-  --sunk: #e8ecef;
-  --ink: #141b22;
-  --ink-2: #47535f;
-  --ink-3: #75818d;
-  --rule: #dfe4e9;
-  --led: #e2441c;
-  --led-ink: #b8330f;
-  --pos: #11806a;
-  --neg: #b4307a;
-  --ok: #1d7f45;
-  --bad: #c0262d;
-  --warn: #9a6a00;
-  --display: #111417;
-  --seg-off: #23282d;
-  --display-ink: #8a949e;
-  --focus: #2563eb;
-
-  --f-display: "Chakra Petch", "Bahnschrift", "DIN Alternate", "Arial Narrow", sans-serif;
-  --f-body: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-
-  --radius: 10px;
-  --gutter: clamp(16px, 3vw, 40px);
-  color-scheme: light;
+  --paper: var(--seite); --panel: var(--seite); --sunk: var(--flaeche); --ink: var(--text);
+  --ink-2: var(--text-2); --ink-3: var(--text-3); --rule: var(--linie); --focus: var(--akzent);
+  --led: #e2441c; --led-ink: #b8330f; --pos: #11806a; --neg: #b4307a;
+  --ok: #1d7f45; --bad: #c0262d; --warn: #9a6a00;
+  --display: #111417; --seg-off: #23282d; --display-ink: #8a949e;
+  --f-display: var(--schrift); --f-body: var(--schrift); --f-mono: var(--schrift-mono);
+  --radius: 3px; --gutter: var(--rand);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --paper: #0e1216; --panel: #151b21; --sunk: #1c242c; --ink: #e5eaef; --ink-2: #a3afba;
-    --ink-3: #7a8692; --rule: #2a343e; --led: #ff6838; --led-ink: #ff8a62; --pos: #3cc49d;
-    --neg: #ef5fa9; --ok: #4cc27c; --bad: #ff6b6b; --warn: #e2b23c; --display: #090b0d;
-    --seg-off: #1d2227; --display-ink: #7d8790; --focus: #6ea1ff;
-    color-scheme: dark;
+    --led: #ff6838; --led-ink: #ff8a62; --pos: #3cc49d; --neg: #ef5fa9; --ok: #4cc27c; --bad: #ff6b6b;
+    --warn: #e2b23c; --display: #090b0d; --seg-off: #1d2227; --display-ink: #7d8790;
   }
 }
 :root[data-theme="dark"] {
-  --paper: #0e1216; --panel: #151b21; --sunk: #1c242c; --ink: #e5eaef; --ink-2: #a3afba;
-  --ink-3: #7a8692; --rule: #2a343e; --led: #ff6838; --led-ink: #ff8a62; --pos: #3cc49d;
-  --neg: #ef5fa9; --ok: #4cc27c; --bad: #ff6b6b; --warn: #e2b23c; --display: #090b0d;
-  --seg-off: #1d2227; --display-ink: #7d8790; --focus: #6ea1ff;
-  color-scheme: dark;
+  --led: #ff6838; --led-ink: #ff8a62; --pos: #3cc49d; --neg: #ef5fa9; --ok: #4cc27c; --bad: #ff6b6b;
+  --warn: #e2b23c; --display: #090b0d; --seg-off: #1d2227; --display-ink: #7d8790;
 }
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: 64px; }   /* kein weiches Scrollen: Kapitelwechsel springen sofort nach oben */
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
-body {
-  margin: 0; background: var(--paper); color: var(--ink);
-  font: 15px/1.55 var(--f-body);
-  -webkit-font-smoothing: antialiased;
-}
-.wrap { max-width: 1320px; margin: 0 auto; padding-inline: var(--gutter); }
-h1, h2, h3 { font-family: var(--f-display); font-weight: 600; line-height: 1.15; text-wrap: balance; margin: 0; }
-h1 { font-size: clamp(2rem, 4.6vw, 3.4rem); letter-spacing: -0.01em; }
-h2 { font-size: clamp(1.45rem, 2.6vw, 2rem); }
-h3 { font-size: 1.05rem; font-weight: 600; letter-spacing: 0.01em; }
-p { margin: 0; max-width: 68ch; }
+body { margin: 0; background: var(--seite); color: var(--text); font: 15.5px/1.6 var(--schrift); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-inline: var(--rand); }
+h1, h2, h3 { font-family: var(--schrift); font-weight: 600; line-height: 1.25; text-wrap: balance; margin: 0; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; max-width: 72ch; }
 a { color: inherit; }
 code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
 .num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
 .muted { color: var(--ink-2); }
 .small { font-size: 0.86rem; }
-.eyebrow {
-  font: 600 0.72rem/1 var(--f-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3);
-}
+.eyebrow { font-size: 0.82rem; color: var(--text-3); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
 button, select, input { font: inherit; color: inherit; }
 
 /* ---------- Kopfzeile mit den fünf Bereichen ---------- */
-.topbar {
-  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
-  background: color-mix(in srgb, var(--paper) 90%, transparent);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--rule);
-}
-.topbar-in { display: flex; align-items: center; gap: 16px; min-height: 60px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 600 1rem/1.1 var(--f-display); white-space: nowrap; flex: none; }
-.brand-mark {
-  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px;
-  background: var(--display); color: var(--led); font: 700 1.05rem/1 var(--f-display);
-  text-shadow: 0 0 8px color-mix(in srgb, var(--led) 70%, transparent);
-}
-.brand-sub { color: var(--ink-3); font-weight: 500; }
-.tabs { display: flex; gap: 2px; margin-inline: auto; overflow-x: auto; scrollbar-width: none; }
-.tabs button {
-  border: 0; background: none; padding: 9px 14px; border-radius: 7px; cursor: pointer; white-space: nowrap;
-  font: 500 0.92rem/1 var(--f-body); color: var(--ink-2);
-}
-.tabs button:hover { background: var(--sunk); color: var(--ink); }
-.tabs button[aria-current="page"] { background: var(--ink); color: var(--paper); }
-.theme-btn { flex: none; border: 1px solid var(--rule); background: var(--panel); border-radius: 6px; padding: 6px 10px; font-size: 0.8rem; cursor: pointer; color: var(--ink-2); }
+.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--seite);
+          border-bottom: 1px solid var(--linie-stark); }
+.topbar-in { display: flex; align-items: stretch; gap: 28px; min-height: 50px; }
+.brand { display: flex; align-items: center; text-decoration: none; font-weight: 600; font-size: 1.02rem; white-space: nowrap; flex: none; color: var(--text); }
+.brand-mark { display: none; }
+.brand-sub { color: var(--text-3); font-weight: 400; font-size: 0.8rem; margin-left: 8px; }
+.tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 0; cursor: pointer; white-space: nowrap;
+               font: inherit; font-size: 0.9rem; color: var(--text-2); }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-current="page"] { color: var(--text); border-bottom-color: var(--akzent); }
+.tabs .nr { color: var(--text-3); margin-right: 5px; }
+.theme-btn { margin-left: auto; align-self: center; flex: none; border: 0; background: none; padding: 0; font-size: 0.82rem; cursor: pointer; color: var(--text-2); }
+.theme-btn:hover { color: var(--text); text-decoration: underline; }
 @media (max-width: 900px) {
-  .topbar-in { flex-wrap: wrap; gap: 6px 12px; padding-block: 8px; min-height: 0; }
+  .topbar-in { flex-wrap: wrap; gap: 0 12px; padding-top: 8px; min-height: 0; }
   .brand-sub { display: none; }
-  .theme-btn { margin-left: auto; }
-  .tabs { order: 3; width: 100%; margin: 0; }
+  .tabs { order: 3; width: 100%; }
+  .tabs button { padding: 8px 0 8px; }
 }
 
 /* ---------- Zweite Leiste: Kapitel eines Bereichs (+ Eingabe-Leiste bei "So rechnet es") ---------- */
-.group-head { background: var(--panel); border-bottom: 1px solid var(--rule); }
+.group-head { background: var(--seite); border-bottom: 1px solid var(--linie); }
 .group-head .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding-block: 10px; }
 .subtabs { order: -1; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
 .subtabs button {
-  border: 0; background: none; padding: 7px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
-  font: 500 0.86rem/1 var(--f-body); color: var(--ink-2);
+  border: 0; border-bottom: 2px solid transparent; background: none; padding: 6px 0; margin-right: 16px; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: 0.86rem; color: var(--text-2);
 }
-.subtabs button:hover { color: var(--ink); background: var(--sunk); }
-.subtabs button[aria-current="page"] { background: color-mix(in srgb, var(--led) 14%, transparent); color: var(--led-ink); }
+.subtabs button:hover { color: var(--text); }
+.subtabs button[aria-current="page"] { color: var(--text); border-bottom-color: var(--akzent); }
 .inbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.inbar-label { font: 600 0.7rem/1 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.inbar-label { font-size: 0.82rem; color: var(--text-2); }
 .inbar-pad { display: flex; gap: 3px; flex-wrap: wrap; }
 .inbar-pad button {
-  width: 28px; height: 28px; padding: 0; border: 1px solid var(--rule); background: var(--panel); border-radius: 5px;
+  width: 28px; height: 28px; padding: 0; border: 1px solid var(--rule); background: var(--panel); border-radius: 3px;
   font: 600 0.85rem/1 var(--f-display); cursor: pointer; font-variant-numeric: tabular-nums;
 }
 .inbar-pad button:hover { border-color: var(--ink-3); }
@@ -154,25 +114,24 @@ button, select, input { font: inherit; color: inherit; }
 
 /* ---------- Kennzahlen (Bereich Ergebnisse) ---------- */
 .facts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 24px; margin: 0 0 16px; }
-.facts div { display: grid; gap: 4px; }
-.facts dt { font: 500 0.68rem/1.2 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
-.facts dd { margin: 0; font: 600 1.3rem/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.facts div { display: grid; gap: 2px; border-top: 2px solid var(--linie-stark); padding-top: 8px; }
+.facts dt { font-size: 0.84rem; color: var(--text-2); order: 2; }
+.facts dd { margin: 0; font-size: 1.4rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
 @media (max-width: 860px) { .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* ---------- Kapitel ---------- */
 .group[hidden], section.chapter[hidden] { display: none; }
 section.chapter { padding-block: 28px 48px; }
 .chapter-head { display: grid; gap: 6px; margin-bottom: 20px; }
-.chapter-head h2 { font-size: clamp(1.35rem, 2.2vw, 1.75rem); }
+.chapter-head h2 { font-size: 1.35rem; }
+.chapter-head h2 .nr { color: var(--text-3); font-weight: 500; margin-right: 10px; }
 .chapter-head p { color: var(--ink-2); }
-.card {
-  background: var(--panel); border: 1px solid var(--rule); border-radius: var(--radius); padding: 20px; min-width: 0;
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
-}
+/* Block statt Karte (Design-System 5): Haarlinie oben, keine Fläche, kein Rahmen, kein Schatten */
+.card { border-top: 1px solid var(--linie); padding: 14px 0 0; min-width: 0; }
 .card > h3 { margin-bottom: 4px; }
-.card > .sub { color: var(--ink-3); font-size: 0.85rem; margin-bottom: 14px; }
-.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.card > .sub { color: var(--ink-2); font-size: 0.85rem; margin-bottom: 14px; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
 @media (max-width: 980px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } }
 
@@ -189,18 +148,16 @@ details.more > summary:hover { color: var(--ink); }
 details.more .bits { margin-top: 12px; }
 details.more.live-more { margin: 0 0 14px; border-top: 0; padding-top: 0; }
 .live-more .live-ctl { margin-top: 12px; }.scroll-x { overflow-x: auto; max-width: 100%; }
-.note {
-  border-left: 3px solid var(--rule); padding: 6px 0 6px 14px; color: var(--ink-2); font-size: 0.92rem;
-}
+.note { border-left: 2px solid var(--akzent); padding: 2px 0 2px 12px; color: var(--text); font-size: 0.92rem; }
 .formula {
-  font-family: var(--f-mono); font-size: 0.88rem; background: var(--sunk); border-radius: 4px;
+  font-family: var(--f-mono); font-size: 0.88rem; background: var(--sunk); border-radius: 0;
   padding: 10px 12px; line-height: 1.7; overflow-x: auto; white-space: nowrap;
 }
 .formula .hl { color: var(--led-ink); font-weight: 500; }
 
 /* ---------- Werkbank (Decoder) ---------- */
 .bench {
-  display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 16px; align-items: start;
+  display: grid; grid-template-columns: 250px minmax(0, 1fr) 270px; gap: 28px 32px; align-items: start;
 }
 @media (max-width: 1100px) {
   .bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -271,11 +228,8 @@ svg.net .col-title { font: 600 10px var(--f-mono); letter-spacing: 0.1em; fill: 
 .display-caption { font: 500 0.72rem/1.3 var(--f-mono); color: var(--display-ink); letter-spacing: 0.08em; text-transform: uppercase; text-align: center; }
 .verdict { margin-top: 14px; display: grid; gap: 6px; }
 .verdict .big { font: 600 1.25rem/1.2 var(--f-display); }
-.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font: 600 0.72rem/1.5 var(--f-mono); letter-spacing: 0.04em; }
-.pill.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
-.pill.bad { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
-.pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
-.pill.neutral { background: var(--sunk); color: var(--ink-2); }
+.pill { display: inline-block; padding: 0 5px; border: 1px solid currentColor; border-radius: 2px; font-size: 0.75rem; font-weight: 500; line-height: 1.5; }
+.pill.ok { color: var(--ok); } .pill.bad { color: var(--bad); } .pill.warn { color: var(--warn); } .pill.neutral { color: var(--ink-2); }
 
 .bars { display: grid; gap: 5px; margin-top: 14px; }
 .bar-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 50px; gap: 8px; align-items: center; font: 500 0.8rem/1 var(--f-mono); }
@@ -286,11 +240,11 @@ svg.net .col-title { font: 600 10px var(--f-mono); letter-spacing: 0.1em; fill: 
 .bar-row .v { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ---------- Zeichnen (Phase 9) ---------- */
-.draw-bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.75fr); gap: 16px; align-items: start; }
+.draw-bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.75fr); gap: 28px 32px; align-items: start; }
 @media (max-width: 1100px) { .draw-bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .draw-bench > :nth-child(2) { grid-column: 1 / -1; order: 1; } }
 @media (max-width: 640px) { .draw-bench { grid-template-columns: minmax(0, 1fr); } }
 .draw-pad { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--radius); background: var(--display); touch-action: none; cursor: crosshair; }
-.draw-split { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.draw-split { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr); gap: 28px 32px; align-items: start; }
 @media (max-width: 520px) { .draw-split { grid-template-columns: minmax(0, 1fr); } }
 .draw-split h3 { margin-bottom: 4px; }
 .draw-split .sub { color: var(--ink-3); font-size: 0.85rem; margin-bottom: 12px; }
@@ -319,7 +273,7 @@ canvas.pix { display: block; width: 100%; max-width: 200px; aspect-ratio: 1; ima
 }
 .steps button[aria-current="step"] { border-color: var(--ink); color: var(--ink); }
 .steps button[aria-current="step"]::before { background: var(--led); color: #fff; }
-.step-layout { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+.step-layout { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 28px 32px; align-items: start; }
 @media (max-width: 1000px) { .step-layout { grid-template-columns: minmax(0, 1fr); } }
 .step-body { display: grid; gap: 14px; }
 .step-body h3 { font-size: 1.15rem; }
@@ -376,14 +330,14 @@ svg.heat .val { font-size: 8.5px; text-anchor: middle; pointer-events: none; }
 .live-ctl select { border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; padding: 6px 8px; }
 .stat-row { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-bottom: 10px; }
 .stat-row div { display: grid; gap: 2px; }
-.stat-row dt { font: 500 0.68rem/1.2 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.stat-row dt { font-size: 0.82rem; color: var(--text-2); }
 .stat-row dd { margin: 0; font: 600 1.15rem/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
 .live-digits { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 5px; background: var(--display); padding: 10px; border-radius: 5px; }
 .live-digits svg { width: 100%; height: auto; }
 @media (max-width: 560px) { .live-digits { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 /* ---------- XOR ---------- */
-.xor-planes { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.xor-planes { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 28px 32px; align-items: start; }
 @media (max-width: 860px) { .xor-planes { grid-template-columns: minmax(0, 1fr); } }
 .plane { position: relative; width: 100%; max-width: 100%; aspect-ratio: 1; border-radius: 4px; overflow: hidden; border: 1px solid var(--rule); touch-action: none; }
 .plane canvas { width: 100%; height: 100%; display: block; image-rendering: auto; }
@@ -394,22 +348,23 @@ svg.heat .val { font-size: 8.5px; text-anchor: middle; pointer-events: none; }
 
 /* ---------- Tabellen ---------- */
 table.data { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
-table.data th, table.data td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.data th, table.data td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.data th:first-child, table.data td:first-child { padding-left: 0; }
 /* kein text-transform: uppercase -- es würde δ in Δ verwandeln */
-table.data th { font: 600 0.74rem/1.2 var(--f-mono); letter-spacing: 0.02em; color: var(--ink-3); }
+table.data th { font-weight: 600; font-size: 0.84rem; color: var(--text); border-bottom-color: var(--linie-stark); }
 table.data td.r, table.data th.r { text-align: right; }
 table.data td.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
 
-footer { padding-block: 8px 40px; color: var(--ink-3); font-size: 0.85rem; }
+footer { padding-block: 0 40px; color: var(--ink-3); font-size: 0.8rem; }
 footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); padding-top: 20px; }
 
 /* ---------- Tooltip ---------- */
 #tip {
   position: fixed; z-index: 50; pointer-events: none; max-width: 300px;
-  background: var(--ink); color: var(--paper); border-radius: 4px; padding: 7px 10px;
-  font: 500 0.76rem/1.45 var(--f-mono); white-space: pre-line; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  background: var(--seite); color: var(--text); border: 1px solid var(--linie-stark); padding: 6px 9px;
+  font: 0.8rem/1.45 var(--f-mono); white-space: pre-line;
 }
-.empty-msg { padding: 18px; border: 1px dashed var(--rule); border-radius: var(--radius); color: var(--ink-2); font-size: 0.9rem; }
+.empty-msg { padding: 14px 0; border-top: 1px dashed var(--rule); color: var(--ink-2); font-size: 0.9rem; }
 </style>
 </head>
 <body>
@@ -418,13 +373,13 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
      Bereiche mit mehreren Kapiteln haben darunter eine zweite Tab-Leiste (siehe setupNav). -->
 <header class="topbar">
   <div class="wrap topbar-in">
-    <a class="brand" href="#decoder" aria-label="Zum Decoder"><span class="brand-mark" aria-hidden="true">8</span><span>Neuronales Netz <span class="brand-sub">from scratch</span></span></a>
+    <a class="brand" href="#decoder" aria-label="Zum Decoder"><span class="brand-mark" aria-hidden="true">8</span><span>Neuronales Netz<span class="brand-sub">from scratch · INSY</span></span></a>
     <nav class="tabs" id="tabs" aria-label="Bereiche">
-      <button type="button" data-group="decoder">Decoder</button>
-      <button type="button" data-group="zeichnen">Zeichnen</button>
-      <button type="button" data-group="rechnen">So rechnet es</button>
-      <button type="button" data-group="lernen">Training</button>
-      <button type="button" data-group="ergebnisse">Ergebnisse</button>
+      <button type="button" data-group="decoder"><span class="nr">1</span>Decoder</button>
+      <button type="button" data-group="zeichnen"><span class="nr">2</span>Zeichnen</button>
+      <button type="button" data-group="rechnen"><span class="nr">3</span>So rechnet es</button>
+      <button type="button" data-group="lernen"><span class="nr">4</span>Training</button>
+      <button type="button" data-group="ergebnisse"><span class="nr">5</span>Ergebnisse</button>
     </nav>
     <button class="theme-btn" id="theme-btn" type="button" title="Farbschema wechseln">Schema: System</button>
   </div>
@@ -436,7 +391,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="decoder">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>7-Segment-Decoder</h2>
+      <h2><span class="nr">1</span>7-Segment-Decoder</h2>
       <p>Ziffer wählen: Das Netz 4 → 16 → 7 macht aus 4 Bits die Segmente. Je heller, desto sicherer.</p>
     </div>
     <div class="bench">
@@ -495,7 +450,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="zeichnen">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Ziffer zeichnen</h2>
+      <h2><span class="nr">2</span>Ziffer zeichnen</h2>
       <p>Eine Ziffer 0–9 malen. Ein zweites eigenes Netz, trainiert auf 60 000 MNIST-Ziffern, rät live mit.</p>
     </div>
     <div class="draw-bench">
@@ -551,7 +506,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="rechenweg">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Forward-Pass Schritt für Schritt</h2>
+      <h2><span class="nr">3.1</span>Forward-Pass Schritt für Schritt</h2>
       <p>Die Formeln der Angabe mit echten Zahlen. Zeile anklicken zeigt die Rechnung des Neurons.</p>
     </div>
     <ol class="steps" id="steps"></ol>
@@ -573,7 +528,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="neuron">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Ein Neuron unter der Lupe</h2>
+      <h2><span class="nr">3.2</span>Ein Neuron unter der Lupe</h2>
       <p><code>z = w·x + b</code>, <code>a = σ(z)</code>: Gewichte, Lage auf der Kurve, Reaktion auf alle Eingaben.</p>
     </div>
     <div class="insp-head">
@@ -612,7 +567,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="gewichte">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Alle 199 Parameter</h2>
+      <h2><span class="nr">3.3</span>Alle 199 Parameter</h2>
       <p>Zeile = Neuron, Spalte = Eingang, letzte Spalte = Bias. Teal verstärkt, Magenta hemmt.</p>
     </div>
     <div class="grid-2">
@@ -636,7 +591,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="ziffern">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Alle 16 Eingaben</h2>
+      <h2><span class="nr">3.4</span>Alle 16 Eingaben</h2>
       <p>Welches Muster jede Eingabe in der Hidden-Schicht erzeugt, und was am Ende herauskommt.</p>
     </div>
     <div class="grid-2">
@@ -658,7 +613,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="backprop">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Ein Lernschritt: Backpropagation</h2>
+      <h2><span class="nr">3.5</span>Ein Lernschritt: Backpropagation</h2>
       <p>Fehler messen, per Kettenregel zurückreichen, Gewichte anpassen, hier für die aktuelle Ziffer.</p>
     </div>
     <div id="bp-root"></div>
@@ -682,7 +637,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="training">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Trainingsverlauf und TensorFlow</h2>
+      <h2><span class="nr">4.1</span>Trainingsverlauf und TensorFlow</h2>
       <p>Kosten J pro Epoche (logarithmisch), rechts gegen TensorFlow.</p>
     </div>
     <div class="grid-2">
@@ -714,7 +669,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="live">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Live-Training</h2>
+      <h2><span class="nr">4.2</span>Live-Training</h2>
       <p>Ein neues Netz lernt hier im Browser von null an, mit demselben Algorithmus wie <code>nn/</code>.</p>
     </div>
     <div class="card">
@@ -759,7 +714,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="xor">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>XOR: warum eine Hidden-Schicht nötig ist</h2>
+      <h2><span class="nr">4.3</span>XOR: warum eine Hidden-Schicht nötig ist</h2>
       <p>Eine Gerade reicht für XOR nicht. Zwei Hidden-Neuronen ziehen je eine (gestrichelt), der Ausgang kombiniert sie.
         In die Fläche klicken zum Testen.</p>
     </div>
@@ -806,7 +761,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="nachweis">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Rechnen alle Implementierungen dasselbe?</h2>
+      <h2><span class="nr">5.1</span>Rechnen alle Implementierungen dasselbe?</h2>
       <p>Python, C (<code>.txt</code> und <code>.h</code>), TensorFlow und Browser müssen auf 10⁻⁹ gleich rechnen.</p>
     </div>
     <dl class="facts card" id="facts"></dl>
@@ -820,7 +775,7 @@ footer .wrap { display: grid; gap: 8px; border-top: 1px solid var(--rule); paddi
 <section class="chapter" id="experimente">
   <div class="wrap">
     <div class="chapter-head">
-      <h2>Experimente</h2>
+      <h2><span class="nr">5.2</span>Experimente</h2>
       <p>Was das Netz zuverlässig, schnell und robust macht: Hunderte Trainingsläufe aus <code>experimente/</code>.</p>
     </div>
     <div class="grid-2">

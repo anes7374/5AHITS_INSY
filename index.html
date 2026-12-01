@@ -1,8 +1,9 @@
 <!doctype html>
 <!--
   index.html -- Startseite für GitHub Pages (https://anes7374.github.io/5AHITS_INSY/).
-  Liegt an der Repo-Wurzel und verlinkt beide INSY-Projekte: "Neuronales Netz/" und "Radon/".
-  Keine Skripte, keine externen Dateien außer Schriften. Siehe E-41 in "Neuronales Netz/CLAUDE.md".
+  Verlinkt beide INSY-Projekte. Gestaltung ausschließlich über das gemeinsame Design-System
+  design/bericht.css (statisch eingebunden; funktioniert auch per Doppelklick, weil <link>
+  anders als fetch Nachbardateien laden darf). Siehe design/DESIGN-SYSTEM.md.
   WICHTIG: Ordnernamen mit Leerzeichen werden in Links als %20 geschrieben.
 -->
 <html lang="de">
@@ -10,78 +11,55 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>INSY 5AHITS</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="design/bericht.css">
 <style>
-:root {
-  --paper: #f5f6f8; --panel: #ffffff; --ink: #141b22; --ink-2: #47535f; --ink-3: #75818d;
-  --rule: #dfe4e9; --accent: #2a78d6;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #0e1216; --panel: #151b21; --ink: #e5eaef; --ink-2: #a3afba; --ink-3: #7a8692;
-          --rule: #2a343e; --accent: #3987e5; color-scheme: dark; }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 "Instrument Sans", "Segoe UI", system-ui, sans-serif; }
-main { max-width: 880px; margin: 0 auto; padding: clamp(32px, 7vw, 80px) 16px 48px; }
-h1 { font: 700 clamp(1.9rem, 5vw, 2.8rem)/1.1 "Chakra Petch", sans-serif; margin: 0 0 10px; }
-.lede { color: var(--ink-2); margin: 0 0 36px; max-width: 62ch; }
-section { margin-bottom: 40px; }
-section h2 { font: 600 1.35rem/1.2 "Chakra Petch", sans-serif; margin: 0 0 6px; }
-section > p { color: var(--ink-2); margin: 0 0 16px; max-width: 66ch; }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 640px) { .cards { grid-template-columns: minmax(0, 1fr); } }
-a.card { display: grid; gap: 6px; padding: 20px; border-radius: 12px; background: var(--panel); border: 1px solid var(--rule);
-         color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
-a.card:hover { border-color: var(--accent); transform: translateY(-2px); }
-a.card h3 { margin: 0; font: 600 1.1rem/1.2 "Chakra Petch", sans-serif; }
-a.card p { margin: 0; color: var(--ink-2); font-size: .95rem; }
-a.card span { color: var(--accent); font-weight: 600; font-size: .9rem; margin-top: 4px; }
-.more { color: var(--ink-3); font-size: .9rem; }
-.more a { color: var(--ink-2); }
+  .projekt { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 16px; }
+  .projekt .nr { font-size: 1.35rem; color: var(--text-3); font-weight: 500; line-height: 1.25; }
+  .projekt h2 { margin-bottom: 6px; }
+  .projekt ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  .projekt li { border-top: 1px solid var(--linie); padding: 8px 0; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
+  .projekt li a { font-weight: 600; text-decoration: none; }
+  .projekt li a:hover { text-decoration: underline; }
+  .projekt li span { color: var(--text-2); font-size: .9rem; }
+  @media (max-width: 560px) { .projekt { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
-<main>
-  <h1>INSY · 5AHITS</h1>
-  <p class="lede">Projekte im Fach Informationssysteme. Anes Sejdic</p>
+<header class="b-kopf">
+  <div class="b-kopf-innen" style="padding-bottom:10px">
+    <div class="b-kopf-zeile"><span class="b-titel">INSY · 5AHITS</span><span class="b-reihe">Informationssysteme · Anes Sejdic</span></div>
+  </div>
+</header>
 
-  <section>
-    <h2>Radon im Haus</h2>
-    <p>Sieben Monate Radon-, Raumklima- und Wetterdaten aus einem Haus in Mining (OÖ): was die Werte
-      bedeuten, was sie treibt und wie der Winter aussehen wird.</p>
-    <div class="cards">
-      <a class="card" href="Radon/visualisierung/">
-        <h3>Datenstory</h3>
-        <p>Interaktive Auswertung mit Gesundheitsrechner, Urlaubsexperiment und Prognose.</p>
-        <span>Öffnen →</span>
-      </a>
+<main class="b-inhalt">
+  <header class="b-abschnitt-kopf">
+    <h1>Projekte</h1>
+    <p class="b-einleitung" style="margin-top:6px">Jedes Projekt besteht aus einer interaktiven Auswertung und der zugehörigen Dokumentation. Quellcode und Entscheidungsprotokolle liegen im Repository.</p>
+  </header>
+
+  <section class="b-block projekt">
+    <div class="nr">1</div>
+    <div>
+      <h2>Neuronales Netz from scratch</h2>
+      <p class="leise">Feedforward-Netz mit Backpropagation: in Python implementiert und trainiert, nach JSON, TXT und C exportiert, mit TensorFlow verglichen und im Browser nachgerechnet.</p>
+      <ul>
+        <li><a href="Neuronales%20Netz/visualisierung/">Interaktive Visualisierung</a><span>7-Segment-Decoder, Ziffern zeichnen, Rechenweg, Live-Training</span></li>
+        <li><a href="Neuronales%20Netz/dokumentation/dokumentation.html">Dokumentation</a><span>Theorie, Implementierung, Ergebnisse (Quarto) · <a href="Neuronales%20Netz/dokumentation/dokumentation.pdf">PDF</a></span></li>
+      </ul>
     </div>
   </section>
 
-  <section>
-    <h2>Neuronales Netz from scratch</h2>
-    <p>Feedforward-Netz mit Backpropagation: in Python trainiert, nach JSON, TXT und C exportiert,
-      mit TensorFlow verglichen und im Browser nachgerechnet.</p>
-    <div class="cards">
-      <a class="card" href="Neuronales%20Netz/visualisierung/">
-        <h3>Interaktive Visualisierung</h3>
-        <p>7-Segment-Decoder, Ziffern zeichnen, Rechenweg Schritt für Schritt, Live-Training.</p>
-        <span>Öffnen →</span>
-      </a>
-      <a class="card" href="Neuronales%20Netz/dokumentation/dokumentation.html">
-        <h3>Dokumentation</h3>
-        <p>Theorie mit allen Formeln, Implementierung, Ergebnisse, Tests (Quarto).
-          Auch als <span style="margin:0;font-weight:500">PDF</span>.</p>
-        <span>Lesen →</span>
-      </a>
+  <section class="b-block projekt">
+    <div class="nr">2</div>
+    <div>
+      <h2>Radon im Haus</h2>
+      <p class="leise">Sieben Monate Radon-, Raumklima- und Wetterdaten aus Mining (OÖ): Datenqualität, Ursachen, Gesundheit und Winterprognose.</p>
+      <ul>
+        <li><a href="Radon/visualisierung/">Auswertung</a><span>11 Abschnitte, Dosisrechner, Szenario-Simulator</span></li>
+      </ul>
     </div>
   </section>
-
-  <p class="more"><a href="Neuronales%20Netz/dokumentation/dokumentation.pdf">Dokumentation als PDF</a> ·
-    Quellcode auf <a href="https://github.com/anes7374/5AHITS_INSY">GitHub</a></p>
 </main>
+<footer class="b-fuss">Quellcode: <a href="https://github.com/anes7374/5AHITS_INSY">github.com/anes7374/5AHITS_INSY</a></footer>
 </body>
 </html>

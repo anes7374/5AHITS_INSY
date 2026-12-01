@@ -1,7 +1,7 @@
 """
 export_daten.py -- schreibt alle Ergebnisse in die HTML-Seite (Phase 7).
 
-    vorlage.html  +  ergebnisse/*.json  +  Testergebnis   ->   index.html
+    vorlage.html  +  ../design/bericht.css  +  ergebnisse/*.json  +  Testergebnis   ->   index.html
 
 Ausführen (im Ordner Radon/, nach `py -3.14 analyse.py`):
     py -3.14 visualisierung/export_daten.py
@@ -28,6 +28,10 @@ sys.path.insert(0, str(PROJEKT))          # damit "radon" ohne Installation impo
 from radon import konfig as K             # noqa: E402  (nach dem sys.path-Eintrag)
 
 PLATZHALTER = "/*__DATEN__*/null"
+# Gemeinsames Design-System aller INSY-Seiten (design/DESIGN-SYSTEM.md); wird eingebettet, damit
+# die Seite eine einzige Datei bleibt (file:// darf keine Nachbardateien per fetch laden).
+DESIGN = PROJEKT.parent / "design" / "bericht.css"
+CSS_PLATZHALTER = "/*__BERICHT_CSS__*/"
 KAPITEL = ["daten", "kennzahlen", "verlauf", "rhythmus", "haus", "urlaub", "wetter",
            "gesundheit", "zukunft"]
 
@@ -57,7 +61,9 @@ def main() -> None:
         raise SystemExit(f"Platzhalter {PLATZHALTER} fehlt in vorlage.html")
     # WICHTIG: "</" im JSON escapen, sonst beendet ein "</script>" in einem Text das Skript.
     json_text = json.dumps(daten, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    seite = vorlage.replace(PLATZHALTER, json_text)
+    if CSS_PLATZHALTER not in vorlage:
+        raise SystemExit(f"Platzhalter {CSS_PLATZHALTER} fehlt in vorlage.html")
+    seite = vorlage.replace(CSS_PLATZHALTER, DESIGN.read_text(encoding="utf-8")).replace(PLATZHALTER, json_text)
     ziel = HIER / "index.html"
     ziel.write_text(seite, encoding="utf-8")
     print(f"{ziel.relative_to(PROJEKT)}: {ziel.stat().st_size / 1024:.0f} KB, "

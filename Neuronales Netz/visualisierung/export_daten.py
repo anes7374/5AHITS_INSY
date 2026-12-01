@@ -47,6 +47,10 @@ from datasets import SEGMENT_NAMES  # noqa: E402
 from nn import NeuralNetwork  # noqa: E402
 
 PLATZHALTER = "/*__NETZDATEN__*/null"
+# Gemeinsames Design-System aller INSY-Seiten (../design/DESIGN-SYSTEM.md, E-42). Wird
+# eingebettet, damit index.html eine einzige, offline lauffähige Datei bleibt.
+DESIGN = PROJEKT.parent / "design" / "bericht.css"
+CSS_PLATZHALTER = "/*__BERICHT_CSS__*/"
 KOSTEN_SCHRITT = 10   # nur jede 10. Epoche des Kostenverlaufs übernehmen (2000 statt 20000 Punkte)
 
 
@@ -198,7 +202,9 @@ def main():
         raise SystemExit(f"Platzhalter {PLATZHALTER} fehlt in vorlage.html")
     # "</" maskieren: Ein "</script>" in den Daten würde sonst den <script>-Block beenden.
     json_text = json.dumps(daten, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    seite = vorlage.replace(PLATZHALTER, json_text)
+    if CSS_PLATZHALTER not in vorlage:
+        raise SystemExit(f"Platzhalter {CSS_PLATZHALTER} fehlt in vorlage.html")
+    seite = vorlage.replace(CSS_PLATZHALTER, DESIGN.read_text(encoding="utf-8")).replace(PLATZHALTER, json_text)
 
     ziel = HIER / "index.html"
     ziel.write_text(seite, encoding="utf-8")

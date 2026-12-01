@@ -35,3 +35,30 @@ vom User freigegeben und danach vollständig umgesetzt:
   13 Tests grün; `pruefen.py`: keine JS-Fehler, kein Überlauf bei 390 px.
 - Entscheidungen E-01 bis E-13; zwei eigene Fehler gefunden und behoben (NaN in der Gittersuche,
   überdeckte `URL`-Klasse).
+
+---
+
+## P-02 · 17.11.2026 · Commit und Push
+
+**Prompt (gekürzt):** Selbst committen und pushen, GitHub-Pages-Link geben.
+
+**Ergebnis:** Commit `8283f6d` (ohne Claude-Zeile, laut gespeicherter Regel), Push erst im
+zweiten Versuch (Verbindungsabbruch, dann HTTP/1.1). Alle vier Pages-Adressen antworten mit 200.
+
+---
+
+## P-03 · 17.11.2026 · Einheitliches Design, Inhalte aussortieren
+
+**Prompt (gekürzt):** Design zu generisch und zu sehr nach KI; einheitliches, professionelles,
+cleanes Design, das für alle zukünftigen Projekte gilt; unnötige Inhalte aussortieren.
+
+**Rückfragen von Claude und Antworten:**
+| Frage | Antwort |
+|---|---|
+| Designrichtung? (Bericht / Datenjournalismus / Dashboard) | technischer Bericht |
+| Was kürzen? (schwache Befunde / 24-h-Vorhersage / Kapitel zusammenlegen / Wiederholungen) | Wiederholungen kürzen |
+| Umfang? | alles inkl. NN-Projekt |
+
+**Ergebnis:** Design-System `../design/` (CSS + Regeln), Radon-Seite, NN-Visualisierung und
+Startseite umgestellt; Wiederholungen gekürzt; Prüfung beider Seiten ohne Fehler. E-14,
+NN E-42. Regel "alle INSY-Seiten nutzen das Design-System" im Gedächtnis gespeichert.

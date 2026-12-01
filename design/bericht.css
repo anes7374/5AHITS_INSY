@@ -1,0 +1,186 @@
+/* =============================================================================================
+   bericht.css -- gemeinsames Design-System aller INSY-Projektseiten ("technischer Bericht").
+
+   Regeln und Begründung: design/DESIGN-SYSTEM.md. Diese Datei ist die einzige Quelle für
+   Farben, Schrift und Grundbausteine. Projektseiten bauen darauf auf und ergänzen nur
+   Projektspezifisches (z. B. Raumfarben, Netzgraph).
+
+   Einbinden:
+     - Einzeldatei-Seiten (offline, file://): Das Exportskript des Projekts ersetzt in der
+       Vorlage den Platzhalter __BERICHT_CSS__ (in einem CSS-Kommentar, siehe DESIGN-SYSTEM.md)
+       durch den Inhalt dieser Datei.
+     WICHTIG: In Kommentaren dieser Datei nie die Zeichenfolge Stern-Schrägstrich schreiben --
+     sie beendet den Kommentar, und der Rest wird als (kaputtes) CSS gelesen.
+     - Statische Seiten (z. B. Startseite): <link rel="stylesheet" href="design/bericht.css">
+
+   Stil: weiße Fläche, Haarlinien statt Karten, nummerierte Abschnitte, Abbildungen mit
+   "Abb. n.m", eine Akzentfarbe, Systemschrift. Keine Schatten, keine Pillen, keine
+   Farbverläufe, keine Großbuchstaben-Überzeilen.
+   ============================================================================================= */
+
+/* ---------- 1. Token: hell ------------------------------------------------------------------ */
+:root {
+  color-scheme: light;
+  --seite: #ffffff;          /* Seiten- und Diagrammfläche */
+  --flaeche: #f5f5f3;        /* Eingabefelder, Formeln, Tabellenkopf beim Scrollen */
+  --text: #1a1a1a;           /* Fließtext, Werte */
+  --text-2: #55554f;         /* Erläuterungen, Beschriftungen */
+  --text-3: #8a8984;         /* Achsen, Fußnoten */
+  --linie: #dddcd6;          /* Haarlinie */
+  --linie-stark: #1a1a1a;    /* Kopfzeilenlinie, Tabellenkopf, Kennzahl-Oberkante */
+  --akzent: #1f5fa8;         /* Links, aktiver Reiter, Regler -- die EINE Akzentfarbe */
+  --akzent-text: #ffffff;
+  --hover: rgba(26, 26, 26, .05);
+  /* Status (reserviert, nur mit Text/Symbol): gut / erhöht / hoch */
+  --gut: #0ca30c; --erhoeht: #fab219; --hoch: #d03b3b;   /* validierte Statuspalette, nie umfärben */
+
+  --schrift: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --schrift-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SF Mono", monospace;
+  --breite: 1080px;          /* Inhaltsbreite */
+  --rand: 16px;              /* seitlicher Rand auf dem Handy */
+  --radius: 3px;             /* Bedienelemente; Flächen haben keinen Radius */
+}
+
+/* ---------- 2. Token: dunkel (System folgt, Umschalter überstimmt in beide Richtungen) ------ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --seite: #1a1a19; --flaeche: #232322; --text: #ecebe7; --text-2: #b9b8b0; --text-3: #8a8984;
+    --linie: #34342f; --linie-stark: #ecebe7; --akzent: #6fa3e6; --akzent-text: #0b0b0b;
+    --hover: rgba(255, 255, 255, .06);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --seite: #1a1a19; --flaeche: #232322; --text: #ecebe7; --text-2: #b9b8b0; --text-3: #8a8984;
+  --linie: #34342f; --linie-stark: #ecebe7; --akzent: #6fa3e6; --akzent-text: #0b0b0b;
+  --hover: rgba(255, 255, 255, .06);
+}
+
+/* ---------- 3. Grundlagen ------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--seite); color: var(--text); font: 15.5px/1.6 var(--schrift);
+       -webkit-font-smoothing: antialiased; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; letter-spacing: -.005em; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1rem; }
+p { margin: 0 0 .8em; max-width: 72ch; }
+a { color: var(--akzent); text-underline-offset: 2px; }
+code, .mono { font-family: var(--schrift-mono); font-size: .9em; }
+.zahl, td, th { font-variant-numeric: tabular-nums; }
+.leise { color: var(--text-2); }
+.klein { font-size: .86rem; color: var(--text-2); }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- 4. Kopfzeile: Projekt links, Abschnitte als Reiter ------------------------------ */
+.b-kopf { position: sticky; top: 0; z-index: 20; background: var(--seite);
+          border-bottom: 1px solid var(--linie-stark); }
+.b-kopf-innen { max-width: var(--breite); margin: 0 auto; padding: 10px var(--rand) 0; }
+.b-kopf-zeile { display: flex; align-items: baseline; gap: 14px; }
+.b-kopf .b-reihe { font-size: .8rem; color: var(--text-3); }
+.b-kopf .b-titel { font-size: 1.02rem; font-weight: 600; }
+.b-kopf .b-leer { flex: 1; }
+.b-reiter { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; margin-top: 4px; }
+.b-reiter::-webkit-scrollbar { display: none; }
+.b-reiter button, .b-reiter a { flex: none; background: none; border: 0; border-bottom: 2px solid transparent;
+  color: var(--text-2); font: inherit; font-size: .9rem; padding: 6px 0 8px; cursor: pointer; text-decoration: none; }
+.b-reiter button:hover, .b-reiter a:hover { color: var(--text); }
+.b-reiter [aria-selected="true"], .b-reiter [aria-current="page"] { color: var(--text); border-bottom-color: var(--akzent); }
+.b-reiter .nr { color: var(--text-3); margin-right: 5px; font-variant-numeric: tabular-nums; }
+
+/* ---------- 5. Inhalt und Abschnitte -------------------------------------------------------- */
+.b-inhalt { max-width: var(--breite); margin: 0 auto; padding: 28px var(--rand) 64px; }
+.b-abschnitt-kopf { margin-bottom: 22px; }
+.b-abschnitt-kopf h2 .nr { color: var(--text-3); font-weight: 500; margin-right: 10px; }
+/* Kernaussage: die eine Erkenntnis des Abschnitts, direkt unter der Überschrift */
+.b-kern { font-size: 1.12rem; line-height: 1.45; font-weight: 500; margin: 10px 0 6px; max-width: 64ch; }
+.b-einleitung { color: var(--text-2); max-width: 72ch; }
+
+/* Block = Inhaltseinheit mit Haarlinie oben, ohne Rahmen/Fläche/Schatten */
+.b-block { border-top: 1px solid var(--linie); padding-top: 14px; margin-bottom: 36px; min-width: 0; }
+.b-block > h3 { margin-bottom: 4px; }
+.b-spalten { display: grid; gap: 0 40px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.b-spalten-3 { display: grid; gap: 0 32px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 820px) { .b-spalten, .b-spalten-3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- 6. Kennzahlen: Wert über Bezeichnung, starke Linie oben ------------------------- */
+.b-kennzahlen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 28px; margin: 0 0 36px; }
+@media (max-width: 820px) { .b-kennzahlen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; } }
+.b-kennzahl { border-top: 2px solid var(--linie-stark); padding: 8px 0 14px; min-width: 0; }
+.b-kennzahl .wert { font-size: 1.55rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.b-kennzahl .wert small { font-size: .82rem; font-weight: 500; color: var(--text-2); margin-left: 3px; }
+.b-kennzahl .name { font-size: .86rem; color: var(--text); margin-top: 2px; }
+.b-kennzahl .zusatz { font-size: .8rem; color: var(--text-3); margin-top: 2px; }
+
+/* ---------- 7. Abbildungen: Plot, darunter "Abb. n.m Titel. Erläuterung." ------------------ */
+figure.b-abb { margin: 0; min-width: 0; }
+figure.b-abb figcaption { font-size: .86rem; color: var(--text-2); margin-top: 6px; line-height: 1.45; }
+figure.b-abb figcaption .b-abb-nr { color: var(--text); font-weight: 600; margin-right: 6px; }
+figure.b-abb figcaption .b-abb-titel { color: var(--text); }
+.b-legende { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: .82rem; color: var(--text-2); margin: 0 0 6px; }
+.b-legende span { display: inline-flex; align-items: center; gap: 6px; }
+.b-legende .strich { width: 16px; height: 2px; display: inline-block; }
+.b-legende .strich.gestrichelt { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) !important; }
+.b-legende .feld { width: 10px; height: 10px; display: inline-block; }
+.b-farbe { width: 9px; height: 9px; display: inline-block; flex: none; }   /* Farbmarke, eckig */
+
+/* ---------- 8. Tabellen ---------------------------------------------------------------------- */
+.b-tabelle { overflow-x: auto; max-width: 100%; }
+table.b-tab, .b-tabelle table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+.b-tabelle th, .b-tabelle td, table.b-tab th, table.b-tab td {
+  padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--linie); white-space: nowrap; }
+.b-tabelle th:first-child, .b-tabelle td:first-child, table.b-tab th:first-child, table.b-tab td:first-child { text-align: left; padding-left: 0; }
+.b-tabelle thead th, table.b-tab thead th { font-weight: 600; color: var(--text); border-bottom: 1px solid var(--linie-stark); }
+.b-tabelle caption, table.b-tab caption { caption-side: top; text-align: left; font-size: .86rem; color: var(--text-2); padding-bottom: 6px; }
+.b-tabelle-rolle { max-height: 340px; overflow: auto; margin-top: 8px; }
+.b-tabelle-rolle thead th { position: sticky; top: 0; background: var(--seite); }
+
+/* ---------- 9. Bedienelemente ---------------------------------------------------------------- */
+.b-leiste { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 10px; font-size: .88rem; }
+.b-knopf, select { font: inherit; font-size: .86rem; color: var(--text); background: var(--seite);
+  border: 1px solid var(--linie); border-radius: var(--radius); padding: 3px 10px; cursor: pointer; }
+.b-knopf:hover, select:hover { border-color: var(--text-3); }
+.b-knopf[aria-pressed="true"] { background: var(--text); color: var(--seite); border-color: var(--text); }
+.b-knopf[aria-pressed="false"].b-farbknopf { color: var(--text-3); }
+.b-knopf[aria-pressed="false"].b-farbknopf .b-farbe { opacity: .25; }
+.b-farbknopf { display: inline-flex; align-items: center; gap: 6px; }
+.b-farbknopf[aria-pressed="true"] { background: var(--seite); color: var(--text); border-color: var(--text); }
+.b-textknopf { background: none; border: 0; padding: 0; font: inherit; font-size: .82rem; color: var(--akzent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+input[type=range] { width: 100%; min-width: 0; accent-color: var(--akzent); }
+label.b-regler { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(0, 2fr) 60px; gap: 10px; align-items: center; font-size: .88rem; }
+label.b-regler output { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { label.b-regler { grid-template-columns: 92px minmax(0, 1fr) 52px; gap: 6px; } }
+
+/* ---------- 10. Anmerkungen, Markierungen, Status ------------------------------------------ */
+.b-anmerkung { border-left: 2px solid var(--akzent); padding: 2px 0 2px 12px; font-size: .92rem; color: var(--text); margin: 14px 0; max-width: 80ch; }
+.b-anmerkung b:first-child { font-weight: 600; }
+/* kleine eckige Kennzeichnung: Befund / Vermutung / Quelle / Prognose */
+.b-marke { display: inline-block; font-size: .72rem; font-weight: 500; letter-spacing: .02em; line-height: 1.5;
+  color: var(--text-2); border: 1px solid var(--linie); border-radius: 2px; padding: 0 5px; margin-left: 8px; vertical-align: 2px; }
+.b-marke.vermutung { border-style: dashed; }
+/* Status: Farbquadrat + Text (Farbe nie allein) */
+.b-status { display: inline-flex; align-items: center; gap: 6px; font-size: .86rem; white-space: nowrap; }
+.b-status::before { content: ""; width: 9px; height: 9px; background: var(--s, var(--text-3)); }
+.b-status.gut { --s: var(--gut); } .b-status.erhoeht { --s: var(--erhoeht); } .b-status.hoch { --s: var(--hoch); }
+.b-formel { font-family: var(--schrift-mono); font-size: .88rem; background: var(--flaeche); padding: 8px 12px; overflow-x: auto; }
+
+/* Nummerierte Aufzählung mit Haarlinien (Zusammenfassung, Empfehlungen) */
+ol.b-liste { list-style: none; margin: 0; padding: 0; counter-reset: b; }
+ol.b-liste > li { counter-increment: b; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px;
+  border-top: 1px solid var(--linie); padding: 10px 0; }
+ol.b-liste > li::before { content: counter(b); color: var(--text-3); font-variant-numeric: tabular-nums; }
+ol.b-liste > li > * { grid-column: 2; margin: 0; }
+ol.b-liste > li h3 { margin-bottom: 2px; }
+ol.b-liste > li p { color: var(--text-2); }
+
+/* ---------- 11. Tooltip und Fußzeile --------------------------------------------------------- */
+.b-tooltip { position: fixed; z-index: 50; pointer-events: none; background: var(--seite); color: var(--text);
+  border: 1px solid var(--linie-stark); padding: 6px 9px; font-size: .8rem; display: none; max-width: 260px; }
+.b-tooltip .z { color: var(--text-2); margin-bottom: 2px; }
+.b-tooltip .r { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.b-tooltip .r span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.b-fuss { max-width: var(--breite); margin: 0 auto; padding: 14px var(--rand) 40px; border-top: 1px solid var(--linie);
+  font-size: .8rem; color: var(--text-3); }

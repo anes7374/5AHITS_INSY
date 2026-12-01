@@ -713,6 +713,24 @@ beschreiben den damaligen Stand und bleiben unverändert.
 der Ordner ist der geöffnete Arbeitsbereich und wird in allen Protokollen so genannt; eigenes Repo
 für Radon — Wahl des Users war das bestehende Repo.
 
+### E-42: Visualisierung auf das gemeinsame Design-System umgestellt
+
+**Entscheidung (User, Radon P-03):** Alle INSY-Seiten bekommen ein einheitliches Design
+"technischer Bericht" (`../design/bericht.css`, `../design/DESIGN-SYSTEM.md`), auch diese bereits
+abgegebene Seite.
+
+**Umsetzung:** Nur Gestaltung, keine Logik: Das JavaScript der Vorlage ist nachweislich
+unverändert (Vergleich ab dem Skriptblock: identisch). `export_daten.py` setzt `bericht.css` über
+einen Platzhalter ein. Im Projekt-CSS bleiben nur Aliase auf die Design-Token und Farben mit
+Bedeutung (LED-Orange = Aktivierung, Teal/Magenta = Vorzeichen, ok/bad/warn). Webfonts entfernt
+(Systemschrift; die Seite läuft jetzt vollständig offline), Karten → Blöcke mit Haarlinie,
+Pillen → eckige Etiketten mit Umriss, Reiter und Kapitel nummeriert (1 … 5.2), Kennzahlen mit
+starker Oberlinie, Tooltip und Tabellen wie im Design-System. Die dunkle 7-Segment-Anzeige bleibt:
+Sie stellt ein Gerät dar.
+
+**Geprüft:** alle 12 Kapitel in Edge headless bedient, keine JS-Fehler, kein Überlauf bei 390 px.
+**Nicht angepasst:** die Quarto-Dokumentation und ihre Screenshots (zeigen den Stand der Abgabe).
+
 ---
 
 ## Offene Punkte / noch zu entscheiden
